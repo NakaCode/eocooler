@@ -133,6 +133,34 @@
   });
   if (!passadas.length) $("#rolou").hidden = true;
 
+  // só as 5 mais recentes aparecem; o resto abre no botão
+  const VISIVEIS = 5;
+  const extras = [...listaPass.children].slice(VISIVEIS);
+  const botaoMais = $("#rolou-mais");
+  if (extras.length) {
+    let aberto = false;
+    const rotular = () => {
+      botaoMais.replaceChildren(
+        aberto ? "Mostrar só as recentes " : `Ver todas as ${passadas.length} `,
+        el("span", "seta", aberto ? "↑" : "↓")
+      );
+      botaoMais.setAttribute("aria-expanded", String(aberto));
+    };
+    extras.forEach((li) => { li.hidden = true; li.classList.add("extra"); });
+    botaoMais.hidden = false;
+    rotular();
+    botaoMais.addEventListener("click", () => {
+      aberto = !aberto;
+      extras.forEach((li, k) => {
+        li.hidden = !aberto;
+        li.style.setProperty("--k", k);
+      });
+      rotular();
+      if (!aberto) listaPass.scrollIntoView({ behavior: quietos ? "auto" : "smooth", block: "start" });
+      dispatchEvent(new Event("scroll"));
+    });
+  }
+
   // o número conta de zero até o total quando aparece
   if (!quietos && doAno.length > 1) {
     contaNum.textContent = "0";
