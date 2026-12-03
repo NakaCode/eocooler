@@ -1,0 +1,876 @@
+/* Monta a página a partir de js/dados.js */
+(function () {
+  const D = window.COOLER;
+  const raiz = document.documentElement;
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+  const quietos = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const mouse = matchMedia("(pointer: fine)").matches;
+
+  const el = (tag, cls, texto) => {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (texto != null) n.textContent = texto;
+    return n;
+  };
+  const dois = (n) => String(n).padStart(2, "0");
+  const linkPost = (post) => `https://www.instagram.com/${post}/`;
+  const novaAba = (a) => { a.target = "_blank"; a.rel = "noopener"; return a; };
+  const inicio = (ev) => new Date(`${ev.data}T${ev.hora || "23:00"}:00`);
+  // festa vira a noite: só conta como "passada" na manhã seguinte
+  const fim = (ev) => new Date(new Date(`${ev.data}T00:00:00`).getTime() + 30 * 3600 * 1000);
+  const horaBonita = (h) => h.replace(":00", "h").replace(":", "h");
+
+  /* ---------- agenda ---------- */
+  const agora = new Date();
+  const hoje = `${agora.getFullYear()}-${dois(agora.getMonth() + 1)}-${dois(agora.getDate())}`;
+  const futuras = D.agenda.filter((e) => fim(e) > agora).sort((a, b) => inicio(a) - inicio(b));
+  const passadas = D.agenda.filter((e) => fim(e) <= agora).sort((a, b) => inicio(b) - inicio(a));
+
+  // calendário: os meses que têm festa marcada (ou o mês atual)
+  const calendario = $("#calendario");
+  const porDia = new Map(futuras.map((e) => [e.data, e]));
+  const meses = [...new Set(futuras.map((e) => e.data.slice(0, 7)))].slice(0, 2);
+  if (!meses.length) meses.push(hoje.slice(0, 7));
+  meses.forEach((chave) => {
+    const [ano, mes] = chave.split("-").map(Number);
+    const bloco = el("div", "mes");
+    const h = el("h3", null, MESES[mes - 1]);
+    h.append(el("small", null, String(ano)));
+    const grade = el("div", "mes-grade");
+    "DSTQQSS".split("").forEach((l) => grade.append(el("span", null, l)));
+    const primeiro = new Date(ano, mes - 1, 1).getDay();
+    for (let i = 0; i < primeiro; i++) grade.append(el("i"));
+    const total = new Date(ano, mes, 0).getDate();
+    for (let d = 1; d <= total; d++) {
+      const data = `${chave}-${dois(d)}`;
+      const ev = porDia.get(data);
+      const dia = el(ev ? "button" : "div", "dia", String(d));
+      dia.style.setProperty("--i", d);
+      if (data < hoje) dia.classList.add("passou");
+      if (data === hoje) dia.classList.add("hoje");
+      if (ev) {
+        dia.type = "button";
+        dia.classList.add("tem");
+        dia.setAttribute("aria-label", `${d} de ${MESES[mes - 1]}: ${ev.titulo}`);
+        dia.addEventListener("click", () => {
+          const alvo = document.getElementById(`festa-${data}`);
+          alvo.scrollIntoView({ behavior: quietos ? "auto" : "smooth", block: "center" });
+          alvo.classList.remove("marcada");
+          void alvo.offsetWidth;
+          alvo.classList.add("marcada");
+        });
+      }
+      grade.append(dia);
+    }
+    bloco.append(h, grade);
+    calendario.append(bloco);
+  });
+
+  const listaProx = $("#proximas");
+  futuras.forEach((ev) => {
+    const d = inicio(ev);
+    const li = el("li", "festa");
+    li.id = `festa-${ev.data}`;
+
+    const dia = el("div", "festa-dia");
+    dia.append(el("b", null, dois(d.getDate())), el("span", null, MESES[d.getMonth()].slice(0, 3)));
+
+    const info = el("div", "festa-info");
+    info.append(
+      el("p", "festa-quando", [DIAS[d.getDay()], ev.hora && horaBonita(ev.hora), ev.selo].filter(Boolean).join(" · ")),
+      el("h3", null, ev.titulo),
+      el("p", "festa-local", [ev.local, ev.cidade].filter(Boolean).join(" · "))
+    );
+    if (ev.detalhe) info.append(el("p", "festa-detalhe", ev.detalhe));
+
+    const lado = el("div", "festa-lado");
+    lado.append(el("span", `selo selo-${ev.acesso}`, ev.acesso === "privado" ? "Só convidados" : "Aberto ao público"));
+    if (ev.ingressos?.length) {
+      const precos = el("div", "festa-precos");
+      ev.ingressos.forEach((t) => precos.append(el("span", null, t)));
+      lado.append(precos);
+    }
+    if (ev.post) {
+      const a = novaAba(el("a", "festa-link", "Ver no Instagram ↗"));
+      a.href = linkPost(ev.post);
+      lado.append(a);
+    }
+    li.append(dia, info, lado);
+    listaProx.append(li);
+  });
+  $("#sem-datas").hidden = futuras.length > 0;
+
+  // "Já rolou": os nomes das festas em letra grande, que acendem quando passam pelo meio da tela
+  const listaPass = $("#passadas");
+  const anoRecente = passadas.length ? inicio(passadas[0]).getFullYear() : agora.getFullYear();
+  const doAno = passadas.filter((ev) => inicio(ev).getFullYear() === anoRecente);
+  const conta = $("#rolou-conta");
+  const contaNum = el("b", null, String(doAno.length));
+  conta.append(contaNum, el("span", null, `${doAno.length === 1 ? "festa" : "festas"} em ${anoRecente}`));
+
+  passadas.forEach((ev) => {
+    const d = inicio(ev);
+    const li = el("li");
+    const item = ev.post ? novaAba(el("a", "rolou-item")) : el("div", "rolou-item");
+    if (ev.post) {
+      item.href = linkPost(ev.post);
+      item.dataset.cursor = "Ver post";
+    }
+    const quando = el("time", "rolou-data", `${dois(d.getDate())}.${dois(d.getMonth() + 1)}`);
+    quando.dateTime = ev.data;
+    if (d.getFullYear() !== anoRecente) quando.append(el("small", null, `.${String(d.getFullYear()).slice(2)}`));
+    item.append(
+      quando,
+      el("strong", "rolou-nome", ev.titulo),
+      el("span", "rolou-onde", [ev.local, ev.cidade].filter(Boolean).join(" · "))
+    );
+    if (ev.post) item.append(el("span", "rolou-seta", "↗"));
+    li.append(item);
+    listaPass.append(li);
+  });
+  if (!passadas.length) $("#rolou").hidden = true;
+
+  // o número conta de zero até o total quando aparece
+  if (!quietos && doAno.length > 1) {
+    contaNum.textContent = "0";
+    new IntersectionObserver((es, o) => {
+      if (!es[0].isIntersecting) return;
+      o.disconnect();
+      const t0 = performance.now();
+      const dur = 1400;
+      const passo = (t) => {
+        const p = Math.min(1, (t - t0) / dur);
+        contaNum.textContent = String(Math.round(doAno.length * (1 - Math.pow(1 - p, 3))));
+        if (p < 1) requestAnimationFrame(passo);
+      };
+      requestAnimationFrame(passo);
+    }, { threshold: 0.6 }).observe(conta);
+  }
+
+  // luz de 0 a 1 conforme a linha se aproxima do meio da tela
+  const linhasPass = $$("li", listaPass);
+  if (quietos) {
+    linhasPass.forEach((li) => li.style.setProperty("--luz", 1));
+  } else {
+    let pedido = 0;
+    let rolouNaTela = false;
+    const estreita = matchMedia("(max-width: 720px)");
+    const acenderLinhas = () => {
+      pedido = 0;
+      const meio = innerHeight * 0.5;
+      const alcance = innerHeight * 0.32;
+      linhasPass.forEach((li) => {
+        const r = li.getBoundingClientRect();
+        const dist = Math.abs(r.top + r.height / 2 - meio);
+        let luz = Math.max(0, Math.min(1, 1 - (dist - r.height * 0.4) / alcance));
+        // no celular a lista é comprida: as linhas longe do meio ficam só um pouco apagadas
+        if (estreita.matches) luz = 0.45 + luz * 0.55;
+        li.style.setProperty("--luz", luz.toFixed(3));
+      });
+    };
+    const pedirLuz = () => { if (rolouNaTela && !pedido) pedido = requestAnimationFrame(acenderLinhas); };
+    new IntersectionObserver((es) => {
+      rolouNaTela = es[0].isIntersecting;
+      pedirLuz();
+    }).observe(listaPass);
+    addEventListener("scroll", pedirLuz, { passive: true });
+    addEventListener("resize", pedirLuz, { passive: true });
+    acenderLinhas();
+  }
+
+  /* ---------- próxima festa + contagem ---------- */
+  const prox = futuras.find((e) => inicio(e) > agora) || futuras[0];
+  if (prox) {
+    const cartao = $("#proxima");
+    const d = inicio(prox);
+    cartao.hidden = false;
+    cartao.href = `#festa-${prox.data}`;
+    $(".proxima-titulo", cartao).textContent = prox.titulo;
+    $(".proxima-onde", cartao).textContent =
+      `${dois(d.getDate())}/${dois(d.getMonth() + 1)} · ${[prox.local, prox.cidade].filter(Boolean).join(", ")}`;
+    const campos = {};
+    $$("[data-c]", cartao).forEach((b) => (campos[b.dataset.c] = b));
+    const tique = () => {
+      const s = Math.max(0, Math.floor((d - Date.now()) / 1000));
+      const v = { d: Math.floor(s / 86400), h: Math.floor((s % 86400) / 3600), m: Math.floor((s % 3600) / 60), s: s % 60 };
+      for (const k in v) {
+        const t = dois(v[k]);
+        if (campos[k].textContent === t) continue;
+        campos[k].textContent = t;
+        campos[k].classList.remove("vira");
+        void campos[k].offsetWidth;
+        campos[k].classList.add("vira");
+      }
+    };
+    tique();
+    setInterval(tique, 1000);
+  }
+
+  /* ---------- tipos de evento ---------- */
+  // cada tipo é um palco; o da vez abre, acende as luzes e, sozinho, passa para o próximo a cada 16 batidas
+  const palcos = $("#tipos");
+  const campoTipo = $("#campo-tipo");
+  campoTipo.append(new Option("Escolha…", ""));
+  const BATIDA = 60 / 126;
+  const VEZ = BATIDA * 16; // segundos em cada palco
+  palcos.style.setProperty("--batida", `${BATIDA}s`);
+  palcos.style.setProperty("--vez", `${VEZ}s`);
+  // cada tema tem um ícone de traço e um efeito próprio (quantas peças e se ficam espalhadas ou em fila)
+  const TEMAS = {
+    casamento: { pecas: 16, ic: '<circle cx="9" cy="14" r="5.5"/><circle cx="15" cy="14" r="5.5"/><path d="M10 4.5 12 2.5l2 2-2 2.2z"/>' },
+    quinze: { pecas: 18, ic: '<path d="M3.5 17 5 8l4.2 4.3L12 5l2.8 7.3L19 8l1.5 9z"/><path d="M4 20h16"/>' },
+    infantil: { pecas: 9, ic: '<ellipse cx="12" cy="9" rx="5.5" ry="6.5"/><path d="M12 15.5l-1 1.5h2zM12 17c-.8 1.6.8 2.6 0 4.5"/>' },
+    after: { pecas: 8, ic: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13.5" width="4" height="6.5" rx="1.2"/><rect x="17" y="13.5" width="4" height="6.5" rx="1.2"/>' },
+    show: { pecas: 14, fila: true, ic: '<rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4.5M8.5 21.5h7"/>' },
+    niver: { pecas: 26, ic: '<path d="M4 20.5h16M5 20.5v-6h14v6M7 14.5v-3h10v3M12 11.5V8.5"/><path d="M12 4.2c1 1 1 2.2 0 2.9-1-.7-1-1.9 0-2.9z"/>' },
+  };
+  const sorte = (a, b) => a + Math.random() * (b - a);
+  const abas = D.tipos.map((t, i) => {
+    const tema = TEMAS[t.tema] ? t.tema : "after";
+    const li = el("li", "pt");
+    li.dataset.tema = tema;
+    li.style.setProperty("--k", i);
+    const luzes = el("div", "pt-luzes");
+    luzes.setAttribute("aria-hidden", "true");
+    for (let k = 0; k < 3; k++) luzes.append(el("i"));
+    // peças do efeito (pétalas, brilhos, balões, lasers, equalizador, confete)
+    const fx = el("div", "pt-fx");
+    fx.setAttribute("aria-hidden", "true");
+    const { pecas, fila } = TEMAS[tema];
+    for (let k = 0; k < pecas; k++) {
+      const p = el("i");
+      p.style.setProperty("--x", `${fila ? (k + 0.5) * (100 / pecas) : sorte(0, 100)}%`);
+      p.style.setProperty("--y", `${sorte(5, 85)}%`);
+      p.style.setProperty("--s", sorte(0.6, 1.4).toFixed(2));
+      p.style.setProperty("--d", `${-sorte(0, 9).toFixed(2)}s`);
+      p.style.setProperty("--v", sorte(-1, 1).toFixed(2));
+      p.style.setProperty("--b", Math.floor(sorte(0, 4)));
+      fx.append(p);
+    }
+    const icone = () => {
+      const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      s.setAttribute("viewBox", "0 0 24 24");
+      s.setAttribute("aria-hidden", "true");
+      s.classList.add("pt-ic");
+      s.innerHTML = TEMAS[tema].ic;
+      return s;
+    };
+    const aba = el("button", "pt-aba");
+    aba.type = "button";
+    aba.id = `pt-aba-${i}`;
+    aba.setAttribute("aria-controls", `pt-corpo-${i}`);
+    const topo = el("span", "pt-topo");
+    topo.append(el("span", "pt-n", dois(i + 1)), icone());
+    aba.append(topo, el("span", "pt-nome", t.titulo));
+    const corpo = el("div", "pt-corpo");
+    corpo.id = `pt-corpo-${i}`;
+    corpo.setAttribute("role", "region");
+    corpo.setAttribute("aria-labelledby", aba.id);
+    const pedir = el("a", "link-seta", "Quero orçar ");
+    pedir.href = "#contato";
+    pedir.append(el("span", "seta", "→"));
+    pedir.addEventListener("click", () => { campoTipo.value = t.titulo; });
+    corpo.append(el("span", "pt-n", `${dois(i + 1)} / ${dois(D.tipos.length)}`), el("h3", null, t.titulo), el("p", null, t.texto), pedir);
+    const grande = icone();
+    grande.classList.add("pt-ic-grande");
+    li.append(luzes, fx, grande, aba, corpo, el("i", "pt-tempo"));
+    palcos.append(li);
+    campoTipo.append(new Option(t.titulo, t.titulo));
+    return { li, aba, corpo };
+  });
+  campoTipo.append(new Option("Outro", "Outro"));
+
+  let palcoAtual = -1;
+  let vezTimer = 0;
+  let palcoNaTela = false;
+  let palcoParado = false; // mouse em cima ou foco dentro: não troca sozinho
+  const agendarVez = () => {
+    clearTimeout(vezTimer);
+    if (quietos || !palcoNaTela || palcoParado) return;
+    vezTimer = setTimeout(() => abrirPalco(palcoAtual + 1), VEZ * 1000);
+  };
+  function abrirPalco(i) {
+    i = (i + abas.length) % abas.length;
+    if (i !== palcoAtual) {
+      palcoAtual = i;
+      abas.forEach((p, k) => {
+        const ativo = k === i;
+        p.li.classList.toggle("ativo", ativo);
+        p.aba.setAttribute("aria-expanded", String(ativo));
+        p.corpo.inert = !ativo;
+      });
+    }
+    // reinicia a barrinha de tempo do palco aberto
+    const barra = abas[i].li.querySelector(".pt-tempo");
+    barra.style.animation = "none";
+    void barra.offsetWidth;
+    barra.style.animation = "";
+    agendarVez();
+  }
+  abas.forEach(({ li, aba }, i) => {
+    aba.addEventListener("click", () => abrirPalco(i));
+    // no mouse, passar por cima já abre (com um respiro para não piscar ao atravessar)
+    let espera = 0;
+    li.addEventListener("pointerenter", (e) => {
+      if (e.pointerType !== "mouse") return;
+      espera = setTimeout(() => abrirPalco(i), 140);
+    });
+    li.addEventListener("pointerleave", () => clearTimeout(espera));
+  });
+  palcos.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { palcoParado = true; palcos.classList.add("parado"); agendarVez(); } });
+  palcos.addEventListener("pointerleave", () => { palcoParado = false; palcos.classList.remove("parado"); agendarVez(); });
+  palcos.addEventListener("focusin", () => { palcoParado = true; palcos.classList.add("parado"); agendarVez(); });
+  palcos.addEventListener("focusout", (e) => {
+    if (palcos.contains(e.relatedTarget)) return;
+    palcoParado = false;
+    palcos.classList.remove("parado");
+    agendarVez();
+  });
+  palcos.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    if (!e.target.classList.contains("pt-aba")) return;
+    e.preventDefault();
+    const n = palcoAtual + (e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1);
+    abrirPalco(n);
+    abas[palcoAtual].aba.focus();
+  });
+  abrirPalco(0);
+  new IntersectionObserver((es) => {
+    palcoNaTela = es[0].isIntersecting;
+    palcos.classList.toggle("na-tela", palcoNaTela);
+    agendarVez();
+  }, { threshold: 0.35 }).observe(palcos);
+
+  /* ---------- galeria: um carrossel em loop por edição ---------- */
+  // a foto da vez fica no centro; as vizinhas aparecem dos dois lados e, no fim, a fita dá a volta
+  const edicoes = $("#edicoes");
+  const fita = $("#fita");
+  const palco = $("#palco");
+  const ant = $("#fita-ant");
+  const prx = $("#fita-prox");
+  const creditoDe = (album, f) => (f.credito !== undefined ? f.credito : album.credito) || "";
+  const ESCALA = [1, 0.8, 0.66];
+  const OPACO = [1, 0.4, 0];
+  let albumAtual = null;
+  let fotoAtual = 0;
+  let deslize = 0; // quanto a fita está sendo arrastada, em px
+
+  // posição de cada foto em relação à da vez: 0 no centro, -1 à esquerda, 1 à direita...
+  const relativa = (i, n) => {
+    let d = (((i - fotoAtual) % n) + n) % n;
+    if (d > Math.floor(n / 2)) d -= n;
+    return d;
+  };
+
+  function dispor(animar = true) {
+    const itens = [...fita.children];
+    const n = itens.length;
+    if (!n) return;
+    const W = fita.clientWidth;
+    const H = fita.clientHeight;
+    const maxW = W * (W < 720 ? 0.74 : 0.5);
+    const vao = Math.max(14, W * 0.022);
+    const larg = itens.map((li) => {
+      const p = +li.dataset.p || 1;
+      const w = Math.min(H * p, maxW);
+      li.style.width = `${w}px`;
+      li.style.height = `${w / p}px`;
+      return w;
+    });
+    const pos = itens.map((_, i) => relativa(i, n));
+    const naPosicao = (k) => larg[pos.indexOf(k)] ?? larg[0];
+
+    itens.forEach((li, i) => {
+      const d = pos[i];
+      const a = Math.abs(d);
+      const s = ESCALA[Math.min(a, 2)];
+      // distância até o centro: metade da foto do meio + as fotos no caminho + metade desta
+      let x = 0;
+      if (a) {
+        x = naPosicao(0) / 2;
+        for (let k = 1; k < a; k++) x += vao + naPosicao(Math.sign(d) * k) * ESCALA[Math.min(k, 2)];
+        x = Math.sign(d) * (x + vao + (larg[i] * s) / 2);
+      }
+      // a foto que dá a volta (de um lado para o outro) troca de lugar sem atravessar a tela
+      const salto = li._d !== undefined && Math.abs(li._d - d) > 1;
+      li._d = d;
+      li.style.transition = !animar || salto || quietos ? "none" : "";
+      li.style.transform = `translate(calc(-50% + ${(x + deslize).toFixed(1)}px), -50%) scale(${s})`;
+      li.style.opacity = OPACO[Math.min(a, 2)];
+      li.style.zIndex = String(10 - a);
+      li.classList.toggle("atual", d === 0);
+      li.setAttribute("aria-hidden", String(a > 1));
+      li.firstChild.tabIndex = a > 1 ? -1 : 0;
+    });
+
+    ant.disabled = prx.disabled = n < 2;
+    palco.style.setProperty("--tam", (1 / n).toFixed(4));
+    palco.style.setProperty("--pos", (n > 1 ? fotoAtual / (n - 1) : 0).toFixed(4));
+    $("#ed-contador").textContent = `${dois(fotoAtual + 1)} / ${dois(n)}`;
+  }
+  const irPara = (i) => {
+    const n = fita.childElementCount;
+    if (!n) return;
+    fotoAtual = ((i % n) + n) % n;
+    dispor();
+  };
+
+  function montarFita(album, animar) {
+    albumAtual = album;
+    fotoAtual = 0;
+    const creditos = [...new Set(album.fotos.map((f) => creditoDe(album, f)).filter(Boolean))];
+    const todas = album.fotos.every((f) => creditoDe(album, f));
+    const assinatura = creditos.length ? `Fotos: ${creditos.join(", ")}${todas ? "" : " e acervo do Cooler"}` : "";
+    $("#ed-titulo").textContent = album.titulo;
+    $("#ed-meta").textContent = [album.quando, album.onde, assinatura].filter(Boolean).join(" · ");
+
+    fita.replaceChildren();
+    album.fotos.forEach((f, i) => {
+      const li = el("li", animar ? "entra" : null);
+      li.dataset.p = f.proporcao || 1;
+      li.style.setProperty("--i", Math.min(Math.abs(relativa(i, album.fotos.length)), 3));
+      const b = el("button");
+      b.type = "button";
+      b.setAttribute("aria-label", `Foto ${i + 1} de ${album.fotos.length}: ${album.titulo}`);
+      const img = new Image();
+      img.alt = "";
+      img.decoding = "async";
+      img.draggable = false;
+      img.addEventListener("load", () => {
+        if (!f.proporcao && img.naturalHeight) {
+          f.proporcao = +(img.naturalWidth / img.naturalHeight).toFixed(3);
+          li.dataset.p = f.proporcao;
+          dispor(false);
+        }
+      });
+      img.src = f.foto;
+      b.append(img);
+      // foto do lado vem para o centro; a do centro abre ampliada
+      b.addEventListener("click", () => (i === fotoAtual ? abrirVisor(album, i) : irPara(i)));
+      li.append(b);
+      fita.append(li);
+    });
+    dispor(false);
+  }
+
+  D.galeria.forEach((album, i) => {
+    const b = el("button", "edicao");
+    b.type = "button";
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(i === 0));
+    b.setAttribute("aria-controls", "palco");
+    const num = (album.quando.match(/^(\d+ª)/) || [])[1] || String(i + 1);
+    b.append(el("b", null, num), el("span", null, album.titulo));
+    b.addEventListener("click", () => {
+      if (albumAtual === album) return;
+      $$(".edicao", edicoes).forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+      b.scrollIntoView({ behavior: quietos ? "auto" : "smooth", block: "nearest", inline: "center" });
+      if (quietos) return montarFita(album, false);
+      fita.classList.add("saindo");
+      setTimeout(() => {
+        fita.classList.remove("saindo");
+        montarFita(album, true);
+      }, 280);
+    });
+    edicoes.append(b);
+  });
+  // setas do teclado entre as edições
+  edicoes.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const abas = $$(".edicao", edicoes);
+    const i = abas.indexOf(document.activeElement);
+    if (i < 0) return;
+    const alvo = abas[(i + (e.key === "ArrowRight" ? 1 : -1) + abas.length) % abas.length];
+    alvo.focus();
+    alvo.click();
+  });
+
+  montarFita(D.galeria[0], !quietos);
+  // as fotos da primeira edição só entram quando o palco chega na tela
+  palco.classList.add("espera");
+  new IntersectionObserver((es, o) => {
+    if (es[0].isIntersecting) {
+      palco.classList.remove("espera");
+      o.disconnect();
+    }
+  }, { threshold: 0.2 }).observe(palco);
+
+  ant.addEventListener("click", () => irPara(fotoAtual - 1));
+  prx.addEventListener("click", () => irPara(fotoAtual + 1));
+  fita.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") irPara(fotoAtual - 1);
+    if (e.key === "ArrowRight") irPara(fotoAtual + 1);
+  });
+  new ResizeObserver(() => dispor(false)).observe(fita);
+
+  // arrastar (mouse ou dedo): a fita acompanha e, ao soltar, passa para a vizinha
+  let arraste = null;
+  fita.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    arraste = { x: e.clientX, y: e.clientY, moveu: false, ultimoX: e.clientX, vel: 0, t: performance.now() };
+    cursor?.classList.add("apertado");
+  });
+  fita.addEventListener("pointermove", (e) => {
+    if (!arraste) return;
+    const dx = e.clientX - arraste.x;
+    if (!arraste.moveu) {
+      // no toque, movimento mais vertical que horizontal é rolagem da página
+      if (Math.abs(e.clientY - arraste.y) > Math.abs(dx) && Math.abs(e.clientY - arraste.y) > 8) return soltar();
+      if (Math.abs(dx) < 6) return;
+      arraste.moveu = true;
+      fita.setPointerCapture(e.pointerId);
+      fita.classList.add("arrastando");
+    }
+    const t = performance.now();
+    arraste.vel = (e.clientX - arraste.ultimoX) / Math.max(1, t - arraste.t);
+    arraste.ultimoX = e.clientX;
+    arraste.t = t;
+    deslize = dx;
+    dispor(false);
+  });
+  function soltar() {
+    if (!arraste) return;
+    cursor?.classList.remove("apertado");
+    fita.classList.remove("arrastando");
+    if (arraste.moveu) {
+      // depois de arrastar, o clique que vem em seguida não abre a foto
+      fita.addEventListener("click", (ev) => ev.stopPropagation(), { capture: true, once: true });
+      const limite = Math.min(90, fita.clientWidth * 0.08);
+      const passo = deslize < -limite || arraste.vel < -0.45 ? 1 : deslize > limite || arraste.vel > 0.45 ? -1 : 0;
+      deslize = 0;
+      fotoAtual = (((fotoAtual + passo) % fita.childElementCount) + fita.childElementCount) % fita.childElementCount;
+      dispor(true);
+    }
+    arraste = null;
+  }
+  fita.addEventListener("pointerup", soltar);
+  fita.addEventListener("pointercancel", soltar);
+
+  // cursor "Arraste" que segue o mouse em cima da fita
+  const cursor = mouse && !quietos ? $("#cursor") : null;
+  if (cursor) {
+    raiz.classList.add("com-cursor");
+    let alvoX = 0, alvoY = 0, x = 0, y = 0, rodando = false;
+    const seguir = () => {
+      x += (alvoX - x) * 0.22;
+      y += (alvoY - y) * 0.22;
+      cursor.style.translate = `${x}px ${y}px`;
+      if (Math.abs(alvoX - x) + Math.abs(alvoY - y) > 0.3) requestAnimationFrame(seguir);
+      else rodando = false;
+    };
+    const cursorTexto = $("#cursor-texto");
+    // o mesmo círculo serve para a fita ("Arraste") e para os links do "Já rolou" ("Ver post")
+    const seguirEm = (alvo, texto) => {
+      alvo.addEventListener("pointerenter", (e) => {
+        // em tela estreita (ou janela pequena) o círculo cobriria o texto
+        if (e.pointerType !== "mouse" || (alvo !== fita && innerWidth <= 960)) return;
+        if (!cursor.classList.contains("ligado")) {
+          x = alvoX = e.clientX;
+          y = alvoY = e.clientY;
+          cursor.style.translate = `${x}px ${y}px`;
+        }
+        cursorTexto.textContent = texto;
+        cursor.classList.add("ligado");
+      });
+      alvo.addEventListener("pointermove", (e) => {
+        alvoX = e.clientX;
+        alvoY = e.clientY;
+        if (!rodando) {
+          rodando = true;
+          requestAnimationFrame(seguir);
+        }
+      }, { passive: true });
+      alvo.addEventListener("pointerleave", () => cursor.classList.remove("ligado", "apertado"));
+    };
+    seguirEm(fita, "Arraste");
+    $$("[data-cursor]").forEach((a) => seguirEm(a, a.dataset.cursor));
+  }
+
+  /* ---------- visor de fotos ---------- */
+  const visor = $("#visor");
+  const visorFoto = $("#visor-foto");
+  let fila = null;
+  let atual = 0;
+  function mostrar(i, dir = 0) {
+    const n = fila.fotos.length;
+    atual = (i + n) % n;
+    const foto = fila.fotos[atual];
+    const credito = creditoDe(fila, foto);
+    $("#visor-titulo").textContent = fila.titulo;
+    $("#visor-credito").textContent = [fila.quando, credito && `Foto: ${credito}`].filter(Boolean).join(" · ");
+    $("#visor-contador").textContent = `${dois(atual + 1)} / ${dois(n)}`;
+    $("#visor-link").href = linkPost(foto.post);
+    visorFoto.alt = `${fila.titulo}, foto ${atual + 1} de ${n}`;
+    visorFoto.src = foto.foto;
+    visorFoto.style.setProperty("--dir", dir);
+    visorFoto.classList.remove("troca");
+    void visorFoto.offsetWidth;
+    visorFoto.classList.add("troca");
+  }
+  function abrirVisor(album, i) {
+    fila = album;
+    mostrar(i);
+    cursor?.classList.remove("ligado", "apertado");
+    visor.showModal();
+  }
+  $("#visor-ant").addEventListener("click", () => mostrar(atual - 1, -1));
+  $("#visor-prox").addEventListener("click", () => mostrar(atual + 1, 1));
+  $("#visor-fechar").addEventListener("click", () => visor.close());
+  visor.addEventListener("click", (e) => {
+    if (e.target === visor || e.target.classList.contains("visor-corpo")) visor.close();
+  });
+  visor.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") mostrar(atual - 1, -1);
+    if (e.key === "ArrowRight") mostrar(atual + 1, 1);
+  });
+  let toqueX = null;
+  visor.addEventListener("touchstart", (e) => { toqueX = e.touches[0].clientX; }, { passive: true });
+  visor.addEventListener("touchend", (e) => {
+    if (toqueX == null) return;
+    const dx = e.changedTouches[0].clientX - toqueX;
+    toqueX = null;
+    if (Math.abs(dx) > 48) mostrar(atual + (dx < 0 ? 1 : -1), dx < 0 ? 1 : -1);
+  });
+  visor.addEventListener("close", () => visorFoto.removeAttribute("src"));
+
+  /* ---------- playlist ---------- */
+  $("#abrir-spotify").href = `https://open.spotify.com/playlist/${D.playlist}`;
+  const player = $("#player");
+  const som = $("#som");
+  const estadoTexto = $("#som-estado-texto");
+  const pedeTexto = () => (matchMedia("(max-width: 960px)").matches ? "Dá o play no player aqui embaixo" : "Dá o play no player ao lado");
+  estadoTexto.textContent = pedeTexto();
+  let tocando = false;
+  const marcarTocando = (sim) => {
+    if (sim === tocando) return;
+    tocando = sim;
+    som.classList.toggle("tocando", sim);
+    estadoTexto.textContent = sim ? "Tocando agora" : pedeTexto();
+  };
+  // player comum, caso a API do Spotify não carregue (aí a seção só não sabe se está tocando)
+  const iframeSimples = () => {
+    if (player.querySelector("iframe")) return;
+    const f = document.createElement("iframe");
+    f.src = `https://open.spotify.com/embed/playlist/${D.playlist}?utm_source=generator&theme=0`;
+    f.title = "Playlist do Cooler no Spotify";
+    f.allow = "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture";
+    player.append(f);
+  };
+  new IntersectionObserver((es, obs) => {
+    if (!es.some((e) => e.isIntersecting)) return;
+    obs.disconnect();
+    // a API de embed do Spotify avisa quando a música toca ou pausa
+    const alvo = el("div");
+    player.append(alvo);
+    const reserva = setTimeout(() => { alvo.remove(); iframeSimples(); }, 8000);
+    window.onSpotifyIframeApiReady = (API) => {
+      if (!alvo.isConnected) return;
+      clearTimeout(reserva);
+      API.createController(alvo, { uri: `spotify:playlist:${D.playlist}`, width: "100%", height: "452" }, (ctl) => {
+        const f = player.querySelector("iframe");
+        if (f) f.title = "Playlist do Cooler no Spotify";
+        ctl.addListener("playback_update", (e) => marcarTocando(!e.data.isPaused && !e.data.isBuffering));
+      });
+    };
+    const s = document.createElement("script");
+    s.src = "https://open.spotify.com/embed/iframe-api/v1";
+    s.async = true;
+    s.onerror = () => { clearTimeout(reserva); alvo.remove(); iframeSimples(); };
+    document.head.append(s);
+  }, { rootMargin: "600px" }).observe(player);
+
+  // equalizador: barras no tempo de 126 bpm; mais altas quando a música está tocando
+  const onda = $("#som-onda");
+  const ctxOnda = onda.getContext("2d");
+  const luzesTempo = $$("#som-tempo i");
+  const BAT_MS = (60 / 126) * 1000;
+  let ondaW = 0, ondaH = 0, dprOnda = 1, gradOnda = null, energia = 0.4, ondaNaTela = false, ondaRodando = false, batidaAntes = -1;
+  const medirOnda = () => {
+    dprOnda = Math.min(devicePixelRatio || 1, 2);
+    ondaW = onda.clientWidth;
+    ondaH = onda.clientHeight;
+    onda.width = Math.round(ondaW * dprOnda);
+    onda.height = Math.round(ondaH * dprOnda);
+    gradOnda = ctxOnda.createLinearGradient(0, 0, onda.width, 0);
+    gradOnda.addColorStop(0, "#d4ff3a");
+    gradOnda.addColorStop(0.55, "#8fa8ff");
+    gradOnda.addColorStop(1, "#2a3bff");
+  };
+  const desenharOnda = (t) => {
+    if (!ondaW) return;
+    const fase = (t / BAT_MS) % 1;
+    const batida = Math.floor(t / BAT_MS);
+    if (batida !== batidaAntes) {
+      batidaAntes = batida;
+      luzesTempo.forEach((l, k) => l.classList.toggle("aceso", k === batida % 4));
+    }
+    energia += ((tocando ? 1 : 0.62) - energia) * 0.05;
+    const bumbo = Math.exp(-fase * 5.5);
+    const chimbal = Math.exp(-((fase + 0.5) % 1) * 9) * 0.5;
+    const larg = 5 * dprOnda;
+    const vao = 4 * dprOnda;
+    const n = Math.floor((onda.width + vao) / (larg + vao));
+    const meio = onda.height / 2;
+    ctxOnda.clearRect(0, 0, onda.width, onda.height);
+    ctxOnda.fillStyle = gradOnda;
+    const s = t / 1000;
+    for (let i = 0; i < n; i++) {
+      const u = i / Math.max(1, n - 1);
+      const ruido = 0.5 + 0.25 * Math.sin(u * 23 + s * 2.1) + 0.25 * Math.sin(u * 9.7 - s * 3.3 + Math.sin(u * 4 + s));
+      const graves = bumbo * Math.pow(1 - u, 1.4) * 0.75;
+      const agudos = chimbal * Math.pow(u, 1.6) * 0.8;
+      const v = Math.min(1, 0.16 + ruido * 0.55 + graves + agudos) * energia;
+      const h = Math.max(2 * dprOnda, v * onda.height * 0.96);
+      ctxOnda.globalAlpha = 0.35 + v * 0.65;
+      ctxOnda.fillRect(i * (larg + vao), meio - h / 2, larg, h);
+    }
+    ctxOnda.globalAlpha = 1;
+  };
+  const lacoOnda = (t) => {
+    if (!ondaNaTela || document.hidden) { ondaRodando = false; return; }
+    desenharOnda(t);
+    requestAnimationFrame(lacoOnda);
+  };
+  const ligarOnda = () => {
+    if (quietos) return desenharOnda(BAT_MS * 0.3);
+    if (ondaRodando || !ondaNaTela || document.hidden) return;
+    ondaRodando = true;
+    requestAnimationFrame(lacoOnda);
+  };
+  new ResizeObserver(() => { medirOnda(); if (quietos || !ondaRodando) desenharOnda(performance.now()); }).observe(onda);
+  new IntersectionObserver((es) => { ondaNaTela = es[0].isIntersecting; ligarOnda(); }).observe(som);
+  document.addEventListener("visibilitychange", ligarOnda);
+
+  /* ---------- contato ---------- */
+  const zap = `https://wa.me/${D.contato.whatsapp}`;
+  const linkZap = $("#link-zap");
+  linkZap.href = zap;
+  linkZap.textContent = D.contato.telefone;
+  $("#regiao").textContent = D.contato.regiao;
+  $("#ano").textContent = new Date().getFullYear();
+
+  const pedido = $("#pedido");
+  pedido.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = new FormData(pedido);
+    const nome = (f.get("nome") || "").trim();
+    const tipo = f.get("tipo");
+    const erro = $("#pedido-erro");
+    if (!nome || !tipo) {
+      erro.hidden = false;
+      (nome ? campoTipo : pedido.elements.nome).focus();
+      return;
+    }
+    erro.hidden = true;
+    const linhas = ["Oi, Cooler! Quero um orçamento 🎧", `Nome: ${nome}`, `Evento: ${tipo}`];
+    if (f.get("data")) linhas.push(`Data: ${f.get("data").split("-").reverse().join("/")}`);
+    if ((f.get("local") || "").trim()) linhas.push(`Local: ${f.get("local").trim()}`);
+    if ((f.get("detalhes") || "").trim()) linhas.push(`Detalhes: ${f.get("detalhes").trim()}`);
+    window.open(`${zap}?text=${encodeURIComponent(linhas.join("\n"))}`, "_blank", "noopener");
+  });
+
+  /* ---------- barra do topo e menu ---------- */
+  const barra = $("#barra");
+  const links = $$("#links a");
+  const espia = new IntersectionObserver(
+    (es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      links.forEach((a) => a.setAttribute("aria-current", String(a.hash === `#${e.target.id}`)));
+    }),
+    { rootMargin: "-45% 0px -50% 0px" }
+  );
+  $$("main section[id]").forEach((s) => espia.observe(s));
+
+  // botão flutuante de orçamento (só aparece no celular, via CSS): some na primeira tela e no contato
+  const flutua = $("#flutua");
+  let passouAbre = false, noContato = false;
+  const mostrarFlutua = () => {
+    const sim = passouAbre && !noContato;
+    flutua.classList.toggle("mostra", sim);
+    flutua.tabIndex = sim ? 0 : -1;
+  };
+  new IntersectionObserver((es) => { passouAbre = !es[0].isIntersecting; mostrarFlutua(); }, { threshold: 0.15 }).observe($("#inicio"));
+  const fimVisivel = new Set();
+  const obsFim = new IntersectionObserver((es) => {
+    es.forEach((e) => (e.isIntersecting ? fimVisivel.add(e.target) : fimVisivel.delete(e.target)));
+    noContato = fimVisivel.size > 0;
+    mostrarFlutua();
+  });
+  obsFim.observe($("#contato"));
+  obsFim.observe($(".rodape"));
+
+  let ultimoY = scrollY;
+  const aoRolar = () => {
+    const y = scrollY;
+    barra.classList.toggle("solida", y > 30);
+    if (!raiz.classList.contains("menu-aberto")) {
+      if (y > ultimoY + 4 && y > innerHeight * 0.6) barra.classList.add("escondida");
+      else if (y < ultimoY - 4) barra.classList.remove("escondida");
+    }
+    ultimoY = y;
+  };
+  addEventListener("scroll", aoRolar, { passive: true });
+  aoRolar();
+  barra.addEventListener("focusin", () => barra.classList.remove("escondida"));
+
+  const menuBotao = $("#menu-botao");
+  const menuTela = $("#menu-tela");
+  menuTela.inert = true;
+  const menu = (abrir) => {
+    raiz.classList.toggle("menu-aberto", abrir);
+    menuBotao.setAttribute("aria-expanded", String(abrir));
+    $(".menu-texto", menuBotao).textContent = abrir ? "Fechar" : "Menu";
+    menuTela.inert = !abrir;
+  };
+  menuBotao.addEventListener("click", () => menu(!raiz.classList.contains("menu-aberto")));
+  $$("a", menuTela).forEach((a) => a.addEventListener("click", () => menu(false)));
+  addEventListener("keydown", (e) => { if (e.key === "Escape") menu(false); });
+  matchMedia("(min-width: 961px)").addEventListener("change", (e) => e.matches && menu(false));
+
+  /* ---------- títulos: letra por letra ---------- */
+  $$(".titulo").forEach((t) => {
+    const texto = t.textContent.trim().replace(/\s+/g, " ");
+    if (!t.hasAttribute("aria-label")) t.setAttribute("aria-label", texto);
+    t.textContent = "";
+    let i = 0;
+    texto.split(" ").forEach((p, k, todas) => {
+      const palavra = el("span", "palavra");
+      palavra.setAttribute("aria-hidden", "true");
+      [...p].forEach((c) => {
+        const letra = el("span", "letra", c);
+        letra.style.setProperty("--i", i++);
+        palavra.append(letra);
+      });
+      t.append(palavra);
+      if (k < todas.length - 1) t.append(" ");
+    });
+  });
+  const obsTitulo = new IntersectionObserver(
+    (es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add("ligado");
+      obsTitulo.unobserve(e.target);
+    }),
+    { threshold: 0.35 }
+  );
+  $$(".titulo").forEach((t) => obsTitulo.observe(t));
+
+  /* ---------- entrada ao rolar ---------- */
+  const obs = new IntersectionObserver(
+    (es) => es.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.add("visivel");
+      obs.unobserve(e.target);
+      // o atraso é só da entrada; depois atrapalharia os efeitos de hover
+      setTimeout(() => (e.target.style.transitionDelay = ""), 1200);
+    }),
+    { threshold: 0.12, rootMargin: "0px 0px -6% 0px" }
+  );
+  $$(".revela, .festa").forEach((n, i) => {
+    if (n.classList.contains("revela")) n.style.transitionDelay = `${(i % 3) * 80}ms`;
+    obs.observe(n);
+  });
+})();

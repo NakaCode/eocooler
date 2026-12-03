@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>É o Cooler — DJ e festas no Litoral Norte Gaúcho</title>
+  <meta name="description" content="É o Cooler: DJ Larissa do Cooler para casamentos, 15 anos, festas infantis, afters e eventos no Litoral Norte Gaúcho. Veja a agenda, a galeria e peça seu orçamento.">
+  <meta name="theme-color" content="#0a0c16">
+  <meta property="og:title" content="É o Cooler — todo mundo aqui vai dançar">
+  <meta property="og:description" content="DJ e festas para todos os tipos de eventos no Litoral Norte Gaúcho.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a3bff'/%3E%3Crect x='9' y='9' width='14' height='14' rx='3' fill='%23d4ff3a'/%3E%3C/svg%3E">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/estilo.css?v=2026120312">
+
+  <script>document.documentElement.classList.add("anima")</script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <a class="pular" href="#agenda">Pular para o conteúdo</a>
+
+  <header class="barra" id="barra">
+    <a class="marca" href="#inicio" aria-label="É o Cooler — início">
+      <img class="logo" src="assets/logo.png" alt="É o Cooler" width="832" height="485">
+    </a>
+    <nav class="barra-links" id="links" aria-label="Seções">
+      <a href="#agenda">Agenda</a>
+      <a href="#eventos">Eventos</a>
+      <a href="#galeria">Galeria</a>
+      <a href="#playlist">Playlist</a>
+      <a href="#contato">Contato</a>
+    </nav>
+    <a class="botao botao-barra" href="#contato">Orçamento <span class="seta" aria-hidden="true">→</span></a>
+    <button class="menu-botao" id="menu-botao" type="button" aria-expanded="false" aria-controls="menu-tela">
+      <span class="menu-icone" aria-hidden="true"><i></i><i></i></span><span class="menu-texto">Menu</span>
+    </button>
+  </header>
+
+  <nav class="menu-tela" id="menu-tela" aria-label="Menu">
+    <a href="#agenda"><small>01</small>Agenda</a>
+    <a href="#eventos"><small>02</small>Eventos</a>
+    <a href="#galeria"><small>03</small>Galeria</a>
+    <a href="#playlist"><small>04</small>Playlist</a>
+    <a href="#contato"><small>05</small>Contato</a>
+    <p class="menu-pe"><a href="https://www.instagram.com/coolermost/" target="_blank" rel="noopener">Instagram @coolermost</a></p>
+  </nav>
+
+  <main>
+    <!-- abertura: globo de espelhos, gelo e lasers em three.js atrás do título -->
+    <section class="abre" id="inicio">
+      <canvas id="cena" aria-hidden="true"></canvas>
+      <div class="abre-conteudo">
+        <p class="abre-sobre"><span class="pulso" aria-hidden="true"></span>DJ Larissa do Cooler · Litoral Norte Gaúcho</p>
+        <h1 class="abre-titulo" id="titulo">
+          <span>Todo mundo</span>
+          <span>aqui vai</span>
+          <span class="destaque">dançar</span>
+        </h1>
+        <div class="abre-pe">
+          <p class="abre-texto">Som, luz e pista cheia para casamentos, 15 anos, festas infantis, afters e o que mais você inventar.</p>
+          <div class="acoes">
+            <a class="botao" href="#contato">Pedir orçamento <span class="seta" aria-hidden="true">→</span></a>
+            <a class="link-seta" href="#agenda">Ver agenda <span class="seta" aria-hidden="true">↓</span></a>
+          </div>
+        </div>
+        <a class="proxima" id="proxima" href="#agenda" hidden>
+          <span class="proxima-rotulo"><span class="pulso" aria-hidden="true"></span>Próxima festa</span>
+          <strong class="proxima-titulo"></strong>
+          <span class="proxima-onde"></span>
+          <span class="contagem">
+            <span><b data-c="d">00</b>dias</span>
+            <span><b data-c="h">00</b>horas</span>
+            <span><b data-c="m">00</b>min</span>
+            <span><b data-c="s">00</b>seg</span>
+          </span>
+        </a>
+      </div>
+    </section>
+
+    <section class="bloco" id="agenda">
+      <header class="bloco-topo">
+        <p class="rotulo revela"><span>01</span>Cronograma</p>
+        <h2 class="titulo">Agenda</h2>
+        <p class="lead revela">Onde a pista vai estar nas próximas semanas. Quer o Cooler na tua data? <a href="#contato">Chama no WhatsApp</a>.</p>
+      </header>
+
+      <div class="agenda-grade">
+        <div class="calendario revela" id="calendario"></div>
+        <div>
+          <ol class="festas" id="proximas"></ol>
+          <p class="vazio" id="sem-datas" hidden>Novas datas saindo do forno. Acompanhe o <a href="https://www.instagram.com/coolermost/" target="_blank" rel="noopener">@coolermost</a> ou chame no WhatsApp para reservar a sua.</p>
+        </div>
+      </div>
+
+      <div class="rolou" id="rolou">
+        <div class="rolou-topo revela">
+          <h3>Já rolou</h3>
+          <p class="rolou-conta" id="rolou-conta"></p>
+        </div>
+        <ol class="rolou-lista" id="passadas"></ol>
+      </div>
+    </section>
+
+    <section class="bloco" id="eventos">
+      <header class="bloco-topo">
+        <p class="rotulo revela"><span>02</span>O que a gente toca</p>
+        <h2 class="titulo">Pra toda festa</h2>
+        <p class="lead revela">Do altar à pista do clube. Cada evento ganha um repertório próprio, montado com quem está organizando.</p>
+      </header>
+      <!-- um palco por tipo de festa: o da vez abre e acende as luzes -->
+      <ol class="palcos revela" id="tipos"></ol>
+    </section>
+
+    <section class="bloco" id="galeria">
+      <header class="bloco-topo">
+        <p class="rotulo revela"><span>03</span>Eventos anteriores</p>
+        <h2 class="titulo">Galeria</h2>
+        <p class="lead revela">Fotos das festas que já rolaram. Escolhe a edição, arrasta para o lado e toca numa foto para ampliar.</p>
+      </header>
+
+      <div class="edicoes revela" id="edicoes" role="tablist" aria-label="Edições"></div>
+
+      <div class="palco" id="palco" role="tabpanel">
+        <div class="palco-info">
+          <div>
+            <h3 id="ed-titulo"></h3>
+            <p id="ed-meta"></p>
+          </div>
+          <div class="palco-nav">
+            <span class="palco-contador" id="ed-contador" aria-live="polite"></span>
+            <button class="seta-botao" id="fita-ant" type="button" aria-label="Fotos anteriores">←</button>
+            <button class="seta-botao" id="fita-prox" type="button" aria-label="Próximas fotos">→</button>
+          </div>
+        </div>
+        <ul class="fita" id="fita"></ul>
+        <div class="fita-barra" aria-hidden="true"><i></i></div>
+      </div>
+      <p class="mais revela">Tem muito mais no <a href="https://www.instagram.com/coolermost/" target="_blank" rel="noopener">Instagram @coolermost</a>.</p>
+    </section>
+
+    <section class="bloco" id="playlist">
+      <!-- quando a playlist toca no player, a seção inteira entra no ritmo -->
+      <div class="som" id="som">
+        <div class="som-texto">
+          <p class="rotulo revela"><span>04</span>Aquecimento oficial</p>
+          <h2 class="titulo">Aperta o play</h2>
+          <p class="lead revela">A mesma playlist da bio, sem sair do site. É o aquecimento oficial para a próxima festa.</p>
+          <div class="som-painel revela">
+            <p class="som-bpm" aria-hidden="true"><b>126</b><span>bpm</span></p>
+            <p class="som-tempo" id="som-tempo" aria-hidden="true"><i></i><i></i><i></i><i></i></p>
+            <p class="som-estado" id="som-estado" aria-live="polite"><span class="pulso" aria-hidden="true"></span><span id="som-estado-texto">Dá o play no player</span></p>
+          </div>
+          <a class="link-seta revela" id="abrir-spotify" href="#" target="_blank" rel="noopener">Abrir no Spotify <span class="seta" aria-hidden="true">↗</span></a>
+        </div>
+        <div class="som-player revela" id="player"></div>
+        <canvas class="som-onda" id="som-onda" aria-hidden="true"></canvas>
+      </div>
+    </section>
+
+    <section class="bloco" id="contato">
+      <div class="contato">
+        <div class="contato-texto">
+          <p class="rotulo revela"><span>05</span>Orçamento</p>
+          <h2 class="titulo">Bora marcar a tua festa?</h2>
+          <p class="lead revela">Conta o básico aqui e a conversa já abre no WhatsApp com tudo preenchido.</p>
+          <ul class="canais revela">
+            <li><span>WhatsApp</span><a id="link-zap" href="#" target="_blank" rel="noopener"></a></li>
+            <li><span>Instagram</span><a href="https://www.instagram.com/coolermost/" target="_blank" rel="noopener">@coolermost</a></li>
+            <li><span>Região</span><b id="regiao"></b></li>
+          </ul>
+        </div>
+
+        <form class="pedido revela" id="pedido" novalidate>
+          <label>Seu nome
+            <input type="text" name="nome" autocomplete="name" required>
+          </label>
+          <label>Tipo de evento
+            <select name="tipo" id="campo-tipo" required></select>
+          </label>
+          <div class="pedido-dupla">
+            <label>Data
+              <input type="date" name="data">
+            </label>
+            <label>Cidade ou local
+              <input type="text" name="local" autocomplete="off">
+            </label>
+          </div>
+          <label><span>Conta mais <small>(opcional)</small></span>
+            <textarea name="detalhes" rows="3" placeholder="Número de convidados, horário, estilo de música…"></textarea>
+          </label>
+          <p class="pedido-erro" id="pedido-erro" role="alert" hidden>Preenche teu nome e o tipo de evento para continuar.</p>
+          <button class="botao" type="submit">Chamar no WhatsApp <span class="seta" aria-hidden="true">→</span></button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    <p class="rodape-grande titulo" aria-label="Todo mundo aqui vai dançar.">dançar.</p>
+    <div class="rodape-linha">
+      <img class="logo" src="assets/logo.png" alt="É o Cooler" width="832" height="485" loading="lazy">
+      <p>DJ · Todos os tipos de eventos · Litoral Norte Gaúcho · <span id="ano"></span></p>
+      <a class="link-seta" href="#inicio">Voltar ao topo <span class="seta" aria-hidden="true">↑</span></a>
+      <p class="credito">Site feito por <strong>Garatu Labz</strong></p>
+    </div>
+  </footer>
+
+  <!-- no celular, atalho fixo para o orçamento depois da primeira tela -->
+  <a class="flutua" id="flutua" href="#contato" tabindex="-1">Orçamento <span class="seta" aria-hidden="true">→</span></a>
+
+  <div class="cursor" id="cursor" aria-hidden="true"><span id="cursor-texto">Arraste</span></div>
+
+  <dialog class="visor" id="visor" aria-label="Foto do evento">
+    <div class="visor-barra">
+      <span class="visor-nome"><strong id="visor-titulo"></strong><small id="visor-credito"></small></span>
+      <span class="visor-contador" id="visor-contador"></span>
+      <a id="visor-link" href="#" target="_blank" rel="noopener">Ver post ↗</a>
+      <button type="button" id="visor-fechar" aria-label="Fechar">×</button>
+    </div>
+    <div class="visor-corpo">
+      <img id="visor-foto" alt="">
+      <button type="button" class="visor-seta visor-ant" id="visor-ant" aria-label="Foto anterior">←</button>
+      <button type="button" class="visor-seta visor-prox" id="visor-prox" aria-label="Próxima foto">→</button>
+    </div>
+  </dialog>
+
+  <script src="js/dados.js?v=2026120312"></script>
+  <script src="js/app.js?v=2026120312"></script>
+  <script type="module" src="js/cena.js?v=2026120312"></script>
+</body>
+</html>
