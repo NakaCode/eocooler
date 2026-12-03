@@ -194,19 +194,24 @@
         const r = li.getBoundingClientRect();
         const dist = Math.abs(r.top + r.height / 2 - meio);
         let luz = Math.max(0, Math.min(1, 1 - (dist - r.height * 0.4) / alcance));
-        // no celular a lista é comprida: as linhas longe do meio ficam só um pouco apagadas
-        if (estreita.matches) luz = 0.45 + luz * 0.55;
         li.style.setProperty("--luz", luz.toFixed(3));
       });
     };
-    const pedirLuz = () => { if (rolouNaTela && !pedido) pedido = requestAnimationFrame(acenderLinhas); };
+    // no celular a lista fica toda acesa e não recalcula nada a cada quadro de rolagem
+    const pedirLuz = () => {
+      if (estreita.matches) {
+        if (linhasPass[0]?.style.getPropertyValue("--luz") !== "1") linhasPass.forEach((li) => li.style.setProperty("--luz", 1));
+        return;
+      }
+      if (rolouNaTela && !pedido) pedido = requestAnimationFrame(acenderLinhas);
+    };
     new IntersectionObserver((es) => {
       rolouNaTela = es[0].isIntersecting;
       pedirLuz();
     }).observe(listaPass);
     addEventListener("scroll", pedirLuz, { passive: true });
     addEventListener("resize", pedirLuz, { passive: true });
-    acenderLinhas();
+    if (estreita.matches) pedirLuz(); else acenderLinhas();
   }
 
   /* ---------- próxima festa + contagem ---------- */
@@ -313,11 +318,13 @@
 
   let palcoAtual = -1;
   let vezTimer = 0;
+  // no celular os palcos viram um carrossel de arrastar: nada cresce nem empurra a página
+  const palcoCelular = matchMedia("(max-width: 720px)");
   let palcoNaTela = false;
   let palcoParado = false; // mouse em cima ou foco dentro: não troca sozinho
   const agendarVez = () => {
     clearTimeout(vezTimer);
-    if (quietos || !palcoNaTela || palcoParado) return;
+    if (quietos || !palcoNaTela || palcoParado || palcoCelular.matches) return;
     vezTimer = setTimeout(() => abrirPalco(palcoAtual + 1), VEZ * 1000);
   };
   function abrirPalco(i) {
@@ -328,7 +335,8 @@
         const ativo = k === i;
         p.li.classList.toggle("ativo", ativo);
         p.aba.setAttribute("aria-expanded", String(ativo));
-        p.corpo.inert = !ativo;
+        p.corpo.inert = !ativo && !palcoCelular.matches;
+        pontos[k]?.setAttribute("aria-current", String(ativo));
       });
     }
     // reinicia a barrinha de tempo do palco aberto
@@ -365,6 +373,29 @@
     abrirPalco(n);
     abas[palcoAtual].aba.focus();
   });
+  // pontinhos embaixo do carrossel (só aparecem no celular)
+  const trilho = el("div", "palcos-pontos");
+  const pontos = abas.map(({ li }, i) => {
+    const b = el("button");
+    b.type = "button";
+    b.setAttribute("aria-label", `Ver ${D.tipos[i].titulo}`);
+    b.style.setProperty("--c", getComputedStyle(li).getPropertyValue("--c1"));
+    b.addEventListener("click", () => palcos.scrollTo({ left: li.offsetLeft - palcos.offsetLeft - parseFloat(getComputedStyle(palcos).paddingLeft), behavior: quietos ? "auto" : "smooth" }));
+    trilho.append(b);
+    return b;
+  });
+  palcos.after(trilho);
+  // o palco que está mais à vista no carrossel é o "aberto" (liga as luzes e os efeitos)
+  const obsCarrossel = new IntersectionObserver((es) => {
+    if (!palcoCelular.matches) return;
+    es.forEach((e) => { if (e.isIntersecting) abrirPalco(abas.findIndex((a) => a.li === e.target)); });
+  }, { root: palcos, threshold: 0.6 });
+  abas.forEach(({ li }) => obsCarrossel.observe(li));
+  palcoCelular.addEventListener("change", () => {
+    abas.forEach((p, k) => { p.corpo.inert = k !== palcoAtual && !palcoCelular.matches; });
+    agendarVez();
+  });
+
   abrirPalco(0);
   new IntersectionObserver((es) => {
     palcoNaTela = es[0].isIntersecting;
