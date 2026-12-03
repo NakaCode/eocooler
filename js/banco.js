@@ -8,7 +8,7 @@
   Enquanto PRODUCAO estiver vazio, o site funciona como antes, só com js/dados.js.
 */
 (function () {
-  const PRODUCAO = { url: "", chave: "" };
+  const PRODUCAO = { url: "https://zyvrclpzoakbrdayecqg.supabase.co", chave: "sb_publishable_oXDl7f2Z0hckcveZou70kQ_TQf6aq60" };
   // Supabase local (supabase start) — só vale quando o site roda em localhost
   const LOCAL = { url: "http://127.0.0.1:55321", chave: "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH" };
   const SITE = "cooler";
