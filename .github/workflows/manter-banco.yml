@@ -1,0 +1,22 @@
+# Consulta o banco da agenda uma vez por dia para o projeto gratuito do Supabase não pausar.
+# Precisa dos segredos SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY (Settings → Secrets → Actions).
+name: Manter banco acordado
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consulta a agenda
+        env:
+          URL: ${{ secrets.SUPABASE_URL }}
+          CHAVE: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$CHAVE" ]; then echo "Segredos ainda não configurados; nada a fazer."; exit 0; fi
+          curl -fsS -X POST "$URL/rest/v1/rpc/festas_publicas" \
+            -H "apikey: $CHAVE" -H "Content-Type: application/json" \
+            -d '{"p_site":"cooler"}' -o /dev/null
+          echo "Banco respondeu."

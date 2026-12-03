@@ -14,9 +14,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/estilo.css?v=2026120317">
+  <link rel="stylesheet" href="css/estilo.css?v=2026120321">
 
   <script>document.documentElement.classList.add("anima")</script>
+  <!-- a agenda começa a carregar do banco já aqui, enquanto o resto da página chega -->
+  <script src="js/banco.js?v=2026120321"></script>
   <script type="importmap">
   {
     "imports": {
@@ -182,27 +184,49 @@
         </div>
 
         <form class="pedido revela" id="pedido" novalidate>
-          <label>Seu nome
-            <input type="text" name="nome" autocomplete="name" required>
-          </label>
+          <div class="pedido-dupla">
+            <label>Seu nome
+              <input type="text" name="nome" autocomplete="name" maxlength="80" required>
+            </label>
+            <label>Seu WhatsApp
+              <input type="tel" name="whatsapp" autocomplete="tel-national" inputmode="tel" maxlength="20" placeholder="(51) 99999-9999">
+            </label>
+          </div>
           <label>Tipo de evento
             <select name="tipo" id="campo-tipo" required></select>
           </label>
           <div class="pedido-dupla">
             <label>Data
-              <input type="date" name="data">
+              <input type="date" name="data" id="campo-data">
             </label>
             <label>Cidade ou local
-              <input type="text" name="local" autocomplete="off">
+              <input type="text" name="local" autocomplete="off" maxlength="80">
             </label>
           </div>
+          <p class="pedido-dica" id="pedido-dica" aria-live="polite" hidden></p>
           <label><span>Conta mais <small>(opcional)</small></span>
-            <textarea name="detalhes" rows="3" placeholder="Número de convidados, horário, estilo de música…"></textarea>
+            <textarea name="detalhes" rows="3" maxlength="1000" placeholder="Número de convidados, horário, estilo de música…"></textarea>
           </label>
-          <p class="pedido-erro" id="pedido-erro" role="alert" hidden>Preenche teu nome e o tipo de evento para continuar.</p>
-          <button class="botao" type="submit">Chamar no WhatsApp <span class="seta" aria-hidden="true">→</span></button>
+          <p class="pedido-erro" id="pedido-erro" role="alert" hidden></p>
+          <button class="botao" type="submit" id="pedido-enviar">Chamar no WhatsApp <span class="seta" aria-hidden="true">→</span></button>
+          <p class="pedido-nota">Teus dados servem só para responder este pedido.</p>
         </form>
+        <div class="pedido-ok" id="pedido-ok" tabindex="-1" hidden></div>
       </div>
+    </section>
+
+    <!-- parceiros: cadastrados no painel; a seção só aparece quando há algum -->
+    <section class="bloco parceiros" id="parceiros" hidden>
+      <header class="bloco-topo">
+        <p class="rotulo revela"><span>06</span>Quem faz junto</p>
+        <h2 class="titulo">Parceiros</h2>
+        <p class="lead revela">As casas, marcas e gente que fazem a festa acontecer com a gente.</p>
+      </header>
+      <div class="roda" id="roda" data-cursor="Arraste">
+        <ul class="roda-anel" id="roda-anel" aria-label="Parceiros"></ul>
+        <div class="roda-chao" aria-hidden="true"></div>
+      </div>
+      <p class="roda-nome" id="roda-nome" aria-hidden="true"></p>
     </section>
   </main>
 
@@ -235,8 +259,11 @@
     </div>
   </dialog>
 
-  <script src="js/dados.js?v=2026120317"></script>
-  <script src="js/app.js?v=2026120317"></script>
-  <script type="module" src="js/cena.js?v=2026120317"></script>
+  <!-- página de cada festa da casa: abre pelo calendário, pelo cartão ou pelo link #festa-AAAA-MM-DD -->
+  <dialog class="festa-pagina" id="festa-pagina" aria-labelledby="fp-titulo"></dialog>
+
+  <script src="js/dados.js?v=2026120321"></script>
+  <script src="js/app.js?v=2026120322"></script>
+  <script type="module" src="js/cena.js?v=2026120321"></script>
 </body>
 </html>

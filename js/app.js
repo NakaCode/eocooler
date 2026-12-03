@@ -1,6 +1,10 @@
-/* Monta a página a partir de js/dados.js */
-(function () {
+/* Monta a página a partir de js/dados.js (e, se configurado, do banco da agenda em js/banco.js) */
+(async function () {
   const D = window.COOLER;
+  const B = window.COOLER_BANCO;
+  // festas da casa vêm do banco quando ele está ligado; se não responder logo, fica o dados.js
+  const doBanco = B ? await B.festasIniciais() : null;
+  if (doBanco) D.agenda = doBanco;
   const raiz = document.documentElement;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -22,6 +26,10 @@
   // festa vira a noite: só conta como "passada" na manhã seguinte
   const fim = (ev) => new Date(new Date(`${ev.data}T00:00:00`).getTime() + 30 * 3600 * 1000);
   const horaBonita = (h) => h.replace(":00", "h").replace(":", "h");
+  // festa aberta com ingresso à venda ganha o botão "Comprar agora"
+  // ("na hora"/"na porta" é preço de portaria: aparece como informação, não se compra antes)
+  const NA_PORTA = /na hora|na porta|portaria/i;
+  const vende = (ev) => ev.acesso !== "privado" && (ev.ingressos || []).some((t) => !NA_PORTA.test(t));
 
   /* ---------- agenda ---------- */
   const agora = new Date();
@@ -29,45 +37,142 @@
   const futuras = D.agenda.filter((e) => fim(e) > agora).sort((a, b) => inicio(a) - inicio(b));
   const passadas = D.agenda.filter((e) => fim(e) <= agora).sort((a, b) => inicio(b) - inicio(a));
 
-  // calendário: os meses que têm festa marcada (ou o mês atual)
+  /* ---------- calendário ----------
+     Sem banco: só os meses com festa, festas destacadas.
+     Com banco: navega pelos próximos 12 meses e mostra cada dia livre, aguardando
+     resposta ou ocupado; um dia livre (ou com fila) pode ser escolhido para o pedido. */
   const calendario = $("#calendario");
   const porDia = new Map(futuras.map((e) => [e.data, e]));
-  const meses = [...new Set(futuras.map((e) => e.data.slice(0, 7)))].slice(0, 2);
-  if (!meses.length) meses.push(hoje.slice(0, 7));
-  meses.forEach((chave) => {
-    const [ano, mes] = chave.split("-").map(Number);
-    const bloco = el("div", "mes");
-    const h = el("h3", null, MESES[mes - 1]);
-    h.append(el("small", null, String(ano)));
-    const grade = el("div", "mes-grade");
-    "DSTQQSS".split("").forEach((l) => grade.append(el("span", null, l)));
-    const primeiro = new Date(ano, mes - 1, 1).getDay();
-    for (let i = 0; i < primeiro; i++) grade.append(el("i"));
-    const total = new Date(ano, mes, 0).getDate();
-    for (let d = 1; d <= total; d++) {
-      const data = `${chave}-${dois(d)}`;
-      const ev = porDia.get(data);
-      const dia = el(ev ? "button" : "div", "dia", String(d));
-      dia.style.setProperty("--i", d);
-      if (data < hoje) dia.classList.add("passou");
-      if (data === hoje) dia.classList.add("hoje");
-      if (ev) {
-        dia.type = "button";
-        dia.classList.add("tem");
-        dia.setAttribute("aria-label", `${d} de ${MESES[mes - 1]}: ${ev.titulo}`);
-        dia.addEventListener("click", () => {
-          const alvo = document.getElementById(`festa-${data}`);
-          alvo.scrollIntoView({ behavior: quietos ? "auto" : "smooth", block: "center" });
-          alvo.classList.remove("marcada");
-          void alvo.offsetWidth;
-          alvo.classList.add("marcada");
-        });
-      }
-      grade.append(dia);
+  const somaMes = (chave, n) => {
+    const [a, m] = chave.split("-").map(Number);
+    const d = new Date(a, m - 1 + n, 1);
+    return `${d.getFullYear()}-${dois(d.getMonth() + 1)}`;
+  };
+  const mesHoje = hoje.slice(0, 7);
+  const ultimoMes = somaMes(mesHoje, 12);
+  const amanha = (() => { const d = new Date(agora); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${dois(d.getMonth() + 1)}-${dois(d.getDate())}`; })();
+  const ultimoDia = (() => { const [a, m] = ultimoMes.split("-").map(Number); return `${ultimoMes}-${dois(new Date(a, m, 0).getDate())}`; })();
+  const dataLonga = (data) => {
+    const d = new Date(`${data}T12:00:00`);
+    return `${DIAS[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]}`;
+  };
+  const ROTULO = { festa: "festa da casa", livre: "livre", aguardando: "aguardando resposta", ocupado: "ocupado" };
+
+  // com a agenda do banco, um mês por vez em qualquer tela (as setas trocam o mês)
+  let disponib = null;   // Map do banco; null = só festas
+  let mesBase = mesHoje;
+  let escolhido = null;
+  const escolha = el("div", "cal-escolha");
+  escolha.setAttribute("aria-live", "polite");
+
+  const situacaoDe = (data) => {
+    if (porDia.has(data)) return "festa";
+    if (!disponib || data < amanha || data > ultimoDia) return null;
+    return disponib.get(data)?.situacao || "livre";
+  };
+
+  function montarCalendario() {
+    const meses = disponib
+      ? [mesBase]
+      : [...new Set(futuras.map((e) => e.data.slice(0, 7)))].slice(0, 2);
+    if (!meses.length) meses.push(mesHoje);
+    calendario.replaceChildren();
+    calendario.classList.toggle("com-agenda", Boolean(disponib));
+
+    if (disponib) {
+      const nav = el("div", "cal-nav");
+      const antes = el("button", null, "←");
+      const depois = el("button", null, "→");
+      antes.type = depois.type = "button";
+      antes.setAttribute("aria-label", "Mês anterior");
+      depois.setAttribute("aria-label", "Próximo mês");
+      antes.disabled = mesBase <= mesHoje;
+      depois.disabled = mesBase >= ultimoMes;
+      antes.addEventListener("click", () => { mesBase = somaMes(mesBase, -1); montarCalendario(); calendario.querySelector(".cal-nav button:not(:disabled)")?.focus(); });
+      depois.addEventListener("click", () => { mesBase = somaMes(mesBase, 1); montarCalendario(); calendario.querySelector(".cal-nav button:last-child:not(:disabled)")?.focus(); });
+      nav.append(el("p", null, "Escolhe um dia livre"), antes, depois);
+      calendario.append(nav);
     }
-    bloco.append(h, grade);
-    calendario.append(bloco);
-  });
+
+    meses.forEach((chave) => {
+      const [ano, mes] = chave.split("-").map(Number);
+      const bloco = el("div", "mes");
+      const h = el("h3", null, MESES[mes - 1]);
+      h.append(el("small", null, String(ano)));
+      const grade = el("div", "mes-grade");
+      "DSTQQSS".split("").forEach((l) => grade.append(el("span", null, l)));
+      const primeiro = new Date(ano, mes - 1, 1).getDay();
+      for (let i = 0; i < primeiro; i++) grade.append(el("i"));
+      const total = new Date(ano, mes, 0).getDate();
+      for (let d = 1; d <= total; d++) {
+        const data = `${chave}-${dois(d)}`;
+        const sit = situacaoDe(data);
+        const clica = sit === "festa" || sit === "livre" || sit === "aguardando";
+        const dia = el(clica ? "button" : "div", "dia", String(d));
+        dia.style.setProperty("--i", d);
+        if (data < hoje) dia.classList.add("passou");
+        if (data === hoje) dia.classList.add("hoje");
+        if (sit === "festa") dia.classList.add("tem");
+        else if (sit) dia.classList.add(sit === "aguardando" ? "espera" : sit);
+        if (sit) dia.setAttribute("aria-label", `${d} de ${MESES[mes - 1]}: ${porDia.get(data)?.titulo || ROTULO[sit]}`);
+        if (clica) {
+          dia.type = "button";
+          if (sit !== "festa") dia.setAttribute("aria-pressed", String(data === escolhido));
+          if (data === escolhido) dia.classList.add("escolhido");
+          dia.addEventListener("click", () => (sit === "festa" ? abrirFesta(data) : escolherDia(data)));
+        }
+        grade.append(dia);
+      }
+      bloco.append(h, grade);
+      calendario.append(bloco);
+    });
+
+    if (disponib) {
+      const leg = el("ul", "cal-legenda");
+      [["tem", "Festa da casa"], ["livre", "Livre"], ["espera", "Aguardando resposta"], ["ocupado", "Ocupado"]].forEach(([c, t]) => {
+        const li = el("li");
+        li.append(el("i", c), t);
+        leg.append(li);
+      });
+      calendario.append(leg, escolha);
+    }
+  }
+
+  function escolherDia(data, rolar = false) {
+    escolhido = data;
+    const sit = situacaoDe(data);
+    mesBase = data.slice(0, 7);
+    montarCalendario();
+    escolha.replaceChildren();
+    if (!sit || sit === "festa" || sit === "ocupado") return;
+    const ir = el("button", "botao", sit === "livre" ? "Quero essa data " : "Entrar na fila ");
+    ir.type = "button";
+    ir.append(el("span", "seta", "→"));
+    ir.addEventListener("click", () => {
+      campoData.value = data;
+      atualizarDica();
+      $("#contato").scrollIntoView({ behavior: quietos ? "auto" : "smooth", block: "start" });
+      setTimeout(() => pedido.elements.nome.focus({ preventScroll: true }), quietos ? 0 : 700);
+    });
+    escolha.append(
+      el("p", "cal-escolha-dia", dataLonga(data)),
+      el("p", null, sit === "livre"
+        ? "Livre! Manda teu pedido: ele entra na agenda e o Cooler confirma por aqui e no WhatsApp."
+        : "Já tem um pedido esperando resposta nesse dia. Se ele não fechar, a vez passa para o próximo da fila, por ordem de chegada."),
+      ir
+    );
+    if (rolar) escolha.scrollIntoView({ behavior: quietos ? "auto" : "smooth", block: "nearest" });
+  }
+
+  montarCalendario();
+  if (B?.ligado) {
+    B.agendaInicial().then((mapa) => {
+      if (!mapa) return;
+      disponib = mapa;
+      montarCalendario();
+      ligarDatas();
+    });
+  }
 
   const listaProx = $("#proximas");
   futuras.forEach((ev) => {
@@ -81,9 +186,13 @@
     const info = el("div", "festa-info");
     info.append(
       el("p", "festa-quando", [DIAS[d.getDay()], ev.hora && horaBonita(ev.hora), ev.selo].filter(Boolean).join(" · ")),
-      el("h3", null, ev.titulo),
+      el("h3"),
       el("p", "festa-local", [ev.local, ev.cidade].filter(Boolean).join(" · "))
     );
+    // o título cobre o cartão inteiro: clicar em qualquer lugar abre a página da festa
+    const abrir = el("a", "festa-abrir", ev.titulo);
+    abrir.href = `#festa-${ev.data}`;
+    $("h3", info).append(abrir);
     if (ev.detalhe) info.append(el("p", "festa-detalhe", ev.detalhe));
 
     const lado = el("div", "festa-lado");
@@ -93,15 +202,233 @@
       ev.ingressos.forEach((t) => precos.append(el("span", null, t)));
       lado.append(precos);
     }
-    if (ev.post) {
-      const a = novaAba(el("a", "festa-link", "Ver no Instagram ↗"));
-      a.href = linkPost(ev.post);
-      lado.append(a);
+    if (vende(ev)) {
+      const comprar = el("a", "botao festa-comprar", "Comprar agora ");
+      comprar.href = `#festa-${ev.data}`;
+      comprar.dataset.foco = "compra";
+      comprar.append(el("span", "seta", "→"));
+      lado.append(comprar);
+    } else {
+      const mais = el("a", "festa-link", "Ver detalhes →");
+      mais.href = `#festa-${ev.data}`;
+      lado.append(mais);
     }
     li.append(dia, info, lado);
     listaProx.append(li);
   });
   $("#sem-datas").hidden = futuras.length > 0;
+
+  /* ---------- página da festa ----------
+     Abre por cima do site (é um <dialog>) e tem endereço próprio, #festa-AAAA-MM-DD,
+     para compartilhar. Festa aberta com ingresso: escolhe lote e quantidade e o
+     "Comprar agora" abre o WhatsApp com a mensagem pronta (por enquanto a venda é por lá). */
+  function abrirFesta(data) {
+    if (location.hash === `#festa-${data}`) mostrarFesta(porDia.get(data));
+    else location.hash = `festa-${data}`;
+  }
+  const pagina = $("#festa-pagina");
+  let pelaNavegacao = false;     // abriu por um link do site (dá para fechar com "voltar")
+  let focoPedido = null;
+
+  const lerLote = (texto, ev) => {
+    const m = texto.match(/^(.*?)\s*R\$\s*([\d.]+(?:,\d{1,2})?)\s*(.*)$/);
+    if (!m) return { texto, nome: texto, preco: null, acabou: false };
+    const preco = Number(m[2].replace(/\./g, "").replace(",", "."));
+    // "(até 10/12)": depois desse dia o lote some da escolha
+    const ate = m[3].match(/até\s*(\d{1,2})\/(\d{1,2})/);
+    let acabou = false;
+    if (ate) {
+      const ano = Number(ev.data.slice(0, 4));
+      let limite = `${ano}-${dois(ate[2])}-${dois(ate[1])}`;
+      if (limite > ev.data) limite = `${ano - 1}-${dois(ate[2])}-${dois(ate[1])}`;
+      acabou = hoje > limite;
+    }
+    return { texto, nome: m[1] || "Ingresso", preco, resto: m[3].replace(/[()]/g, "").trim(), acabou, naPorta: NA_PORTA.test(m[1]) };
+  };
+  const real = (v) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
+  function mostrarFesta(ev) {
+    if (!ev) return;
+    const d = inicio(ev);
+    const dataCurta = `${dois(d.getDate())}/${dois(d.getMonth() + 1)}`;
+    const onde = [ev.local, ev.cidade].filter(Boolean).join(", ");
+    const linkPagina = `${location.origin}${location.pathname}#festa-${ev.data}`;
+
+    const fechar = el("button", "fp-fechar", "×");
+    fechar.type = "button";
+    fechar.setAttribute("aria-label", "Fechar");
+    fechar.addEventListener("click", fecharFesta);
+    const topo = el("div", "fp-topo");
+    topo.append(el("span", "fp-marca", "Festa do Cooler"), fechar);
+
+    const cabeca = el("header", "fp-cabeca");
+    const quando = el("div", "fp-data");
+    quando.append(el("b", null, dois(d.getDate())), el("span", null, MESES[d.getMonth()].slice(0, 3)));
+    const nome = el("div", "fp-nome");
+    if (ev.selo) nome.append(el("p", "fp-selo", ev.selo));
+    const titulo = el("h2", null, ev.titulo);
+    titulo.id = "fp-titulo";
+    nome.append(titulo, el("span", `selo selo-${ev.acesso}`, ev.acesso === "privado" ? "Só convidados" : "Aberto ao público"));
+    cabeca.append(quando, nome);
+
+    const fatos = el("dl", "fp-fatos");
+    const fato = (rotulo, ...conteudo) => {
+      const linha = el("div");
+      const dd = el("dd");
+      dd.append(...conteudo);
+      linha.append(el("dt", null, rotulo), dd);
+      fatos.append(linha);
+    };
+    fato("Quando", `${DIAS[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]}${ev.hora ? ` · ${horaBonita(ev.hora)}` : ""}`);
+    if (onde && ev.acesso !== "privado") {
+      // o público vê só local e cidade; o mapa usa o link ou o endereço exato cadastrado no painel
+      const mapa = novaAba(el("a", "fp-mapa", "Ver no mapa ↗"));
+      const busca = [ev.local, ev.endereco, ev.cidade].filter(Boolean).join(", ");
+      mapa.href = ev.mapa || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${busca}, RS`)}`;
+      fato("Onde", onde, mapa);
+    } else if (onde) fato("Onde", onde);
+
+    const partes = [topo, cabeca, fatos];
+    if (ev.detalhe) partes.push(el("p", "fp-detalhe", ev.detalhe));
+
+    const lotes = (ev.ingressos || []).map((t) => lerLote(t, ev));
+    if (vende(ev)) partes.push(caixaCompra(ev, lotes, dataCurta));
+    else {
+      const caixa = el("section", "fp-caixa");
+      if (ev.acesso === "privado") {
+        // convite é escolha da organização: aqui não tem botão para pedir para entrar
+        caixa.append(el("h3", null, "Só convidados"), el("p", null, "Essa festa é fechada. A lista de convidados é feita pela organização, e quem está nela recebe o convite direto."));
+        if (lotes.length) {
+          caixa.append(el("p", "fp-sub", "Valores para os convidados"));
+          const lista = el("ul", "fp-valores");
+          lotes.forEach((l) => lista.append(el("li", l.acabou ? "acabou" : null, l.texto)));
+          caixa.append(lista);
+        }
+      } else {
+        caixa.append(el("h3", null, "Entrada"), el("p", null, "Os valores e as novidades saem no Instagram do Cooler."));
+      }
+      partes.push(caixa);
+    }
+
+    const links = el("div", "fp-links");
+    if (ev.post) {
+      const post = novaAba(el("a", "link-seta", "Ver o post no Instagram ↗"));
+      post.href = linkPost(ev.post);
+      links.append(post);
+    }
+    const partilha = el("button", "link-seta", navigator.share ? "Compartilhar" : "Copiar link");
+    partilha.type = "button";
+    partilha.addEventListener("click", async () => {
+      if (navigator.share) {
+        try { await navigator.share({ title: ev.titulo, text: `${ev.titulo} · ${dataCurta}${ev.cidade ? ` em ${ev.cidade}` : ""}`, url: linkPagina }); } catch {}
+        return;
+      }
+      try { await navigator.clipboard.writeText(linkPagina); partilha.textContent = "Link copiado"; } catch { partilha.textContent = linkPagina; }
+    });
+    links.append(partilha);
+    partes.push(links);
+
+    const corpo = el("div", "fp-corpo");
+    corpo.append(...partes);
+    pagina.replaceChildren(corpo);
+    if (!pagina.open) pagina.showModal();
+    pagina.scrollTop = 0;
+    const alvo = focoPedido === "compra" && $(".fp-compra", pagina);
+    focoPedido = null;
+    if (alvo) alvo.scrollIntoView({ block: "nearest", behavior: quietos ? "auto" : "smooth" });
+    (alvo ? $("input:checked, .fp-qtd button:last-child", alvo) : fechar)?.focus({ preventScroll: true });
+  }
+
+  function caixaCompra(ev, todos, dataCurta) {
+    const caixa = el("section", "fp-caixa fp-compra");
+    caixa.append(el("h3", null, "Ingressos"));
+    const lotes = todos.filter((l) => !l.naPorta);
+    const porta = todos.filter((l) => l.naPorta);
+    let lote = lotes.find((l) => !l.acabou) || lotes[0];
+    let qtd = 1;
+
+    const escolha = el("fieldset", "fp-lotes");
+    escolha.append(el("legend", null, "Lote"));
+    lotes.forEach((l, i) => {
+      const r = el("input");
+      Object.assign(r, { type: "radio", name: "fp-lote", value: String(i), checked: l === lote, disabled: l.acabou });
+      const rot = el("label", `fp-lote${l.acabou ? " acabou" : ""}`);
+      const txt = el("span");
+      txt.append(el("strong", null, l.nome), el("small", null, l.acabou ? "Encerrado" : l.resto || ""));
+      rot.append(r, txt, el("b", null, l.preco != null ? real(l.preco) : ""));
+      r.addEventListener("change", () => { lote = l; atualizar(); });
+      escolha.append(rot);
+    });
+
+    const menos = el("button", null, "−");
+    const mais = el("button", null, "+");
+    menos.type = mais.type = "button";
+    menos.setAttribute("aria-label", "Menos um ingresso");
+    mais.setAttribute("aria-label", "Mais um ingresso");
+    const mostrador = el("output", null, "1");
+    mostrador.setAttribute("aria-live", "polite");
+    const qtdBox = el("div", "fp-qtd");
+    qtdBox.append(menos, mostrador, mais);
+    menos.addEventListener("click", () => { qtd = Math.max(1, qtd - 1); atualizar(); });
+    mais.addEventListener("click", () => { qtd = Math.min(10, qtd + 1); atualizar(); });
+    const linhaQtd = el("div", "fp-linha");
+    linhaQtd.append(el("span", null, "Quantidade"), qtdBox);
+
+    const total = el("p", "fp-total");
+    const comprar = novaAba(el("a", "botao fp-comprar", "Comprar agora "));
+    comprar.append(el("span", "seta", "→"));
+    const ig = novaAba(el("a", null, "chama no direct ↗"));
+    ig.href = `https://ig.me/m/${D.contato.instagram}`;
+    const nota = el("p", "fp-nota", "Por enquanto a compra é feita pelo WhatsApp: a mensagem já vai pronta e o pagamento é combinado por lá. Prefere o Instagram? ");
+    nota.append(ig);
+
+    function atualizar() {
+      mostrador.textContent = String(qtd);
+      menos.disabled = qtd <= 1;
+      mais.disabled = qtd >= 10;
+      const soma = lote?.preco != null ? lote.preco * qtd : null;
+      total.replaceChildren(el("span", null, "Total"), el("b", null, soma != null ? real(soma) : "a combinar"));
+      const ingressos = `${qtd} ${qtd === 1 ? "ingresso" : "ingressos"}`;
+      const qual = lote ? ` (${lote.nome}${lote.preco != null ? `, ${real(lote.preco)}` : ""})` : "";
+      const texto = `Oi! Quero comprar ${ingressos}${qual} para a ${ev.titulo}, dia ${dataCurta}${ev.cidade ? ` em ${ev.cidade}` : ""}.${soma != null && qtd > 1 ? ` Total ${real(soma)}.` : ""} Como faço o pagamento?`;
+      comprar.href = `https://wa.me/${D.contato.whatsapp}?text=${encodeURIComponent(texto)}`;
+    }
+    atualizar();
+    if (lotes.length > 1) caixa.append(escolha);
+    else if (lote) {
+      const unico = el("div", "fp-linha");
+      unico.append(el("span", null, lote.nome), el("b", null, lote.preco != null ? real(lote.preco) : lote.texto));
+      caixa.append(unico);
+    }
+    porta.forEach((l) => caixa.append(el("p", "fp-porta", `Na hora, na portaria: ${l.preco != null ? real(l.preco) : l.texto}`)));
+    caixa.append(linhaQtd, total, comprar, nota);
+    return caixa;
+  }
+
+  function fecharFesta() {
+    if (!pagina.open) return;
+    if (pelaNavegacao) { pelaNavegacao = false; history.back(); return; }
+    history.replaceState(null, "", location.pathname + location.search);
+    pagina.close();
+  }
+  pagina.addEventListener("cancel", (e) => { e.preventDefault(); fecharFesta(); });
+  pagina.addEventListener("click", (e) => { if (e.target === pagina) fecharFesta(); });
+  // links "#festa-…" do site (cartão, calendário, próxima festa) guardam o foco pedido
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.('a[href^="#festa-"]');
+    if (a) focoPedido = a.dataset.foco || null;
+  });
+  const festaDoEndereco = () => {
+    const m = location.hash.match(/^#festa-(\d{4}-\d{2}-\d{2})$/);
+    return m ? porDia.get(m[1]) : null;
+  };
+  addEventListener("hashchange", () => {
+    const ev = festaDoEndereco();
+    if (ev) { pelaNavegacao = true; mostrarFesta(ev); }
+    else if (pagina.open) { pelaNavegacao = false; pagina.close(); }
+  });
+  // quem chega por um link compartilhado já vê a festa aberta
+  if (festaDoEndereco()) requestAnimationFrame(() => mostrarFesta(festaDoEndereco()));
 
   // "Já rolou": os nomes das festas em letra grande, que acendem quando passam pelo meio da tela
   const listaPass = $("#passadas");
@@ -811,25 +1138,299 @@
   $("#regiao").textContent = D.contato.regiao;
   $("#ano").textContent = new Date().getFullYear();
 
+  /* Pedido de orçamento.
+     Com data escolhida e banco ligado, o pedido entra na fila da agenda e depois o visitante
+     avisa no WhatsApp (com o link para a dona responder). Sem data, ou sem banco, vai direto
+     para o WhatsApp, como sempre foi. */
   const pedido = $("#pedido");
-  pedido.addEventListener("submit", (e) => {
+  const campoData = $("#campo-data");
+  const dica = $("#pedido-dica");
+  const erro = $("#pedido-erro");
+  const enviar = $("#pedido-enviar");
+  const pronto = $("#pedido-ok");
+  const comFila = () => Boolean(disponib && campoData.value);
+  const dataBR = (data) => data.split("-").reverse().join("/");
+
+  function rotularEnvio() {
+    enviar.firstChild.textContent = comFila() ? "Enviar pedido da data " : "Chamar no WhatsApp ";
+  }
+
+  function atualizarDica() {
+    rotularEnvio();
+    const data = campoData.value;
+    const sit = data && disponib ? situacaoDe(data) : null;
+    dica.hidden = !sit;
+    dica.className = "pedido-dica";
+    if (!sit) return;
+    dica.classList.add(`dica-${sit}`);
+    dica.textContent = {
+      livre: "✓ Data livre na agenda.",
+      aguardando: "Já tem um pedido esperando resposta nesse dia: o teu entra na fila, por ordem de chegada.",
+      ocupado: "Essa data já está fechada. Escolhe outra ou chama no WhatsApp para ver alternativas.",
+      festa: `Nesse dia tem festa da casa: ${porDia.get(data)?.titulo || "data fechada"}.`,
+    }[sit];
+    if (data !== escolhido && (sit === "livre" || sit === "aguardando")) escolherDia(data);
+  }
+
+  // datas só ganham limite e aviso quando a agenda do banco chegou
+  function ligarDatas() {
+    campoData.min = amanha;
+    campoData.max = ultimoDia;
+    atualizarDica();
+  }
+  campoData.addEventListener("change", atualizarDica);
+  rotularEnvio();
+
+  const mostrarErro = (texto, campo) => {
+    erro.textContent = texto;
+    erro.hidden = false;
+    campo?.focus();
+  };
+
+  const linhasDoPedido = (f, cabeca) => {
+    const linhas = [cabeca, `Nome: ${f.nome}`, `Evento: ${f.tipo}`];
+    if (f.data) linhas.push(`Data: ${dataBR(f.data)}`);
+    if (f.local) linhas.push(`Local: ${f.local}`);
+    if (f.detalhes) linhas.push(`Detalhes: ${f.detalhes}`);
+    return linhas;
+  };
+
+  pedido.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const f = new FormData(pedido);
-    const nome = (f.get("nome") || "").trim();
-    const tipo = f.get("tipo");
-    const erro = $("#pedido-erro");
-    if (!nome || !tipo) {
-      erro.hidden = false;
-      (nome ? campoTipo : pedido.elements.nome).focus();
+    if (pedido.classList.contains("enviando")) return;
+    const fd = new FormData(pedido);
+    const f = {
+      nome: (fd.get("nome") || "").trim(),
+      whatsapp: (fd.get("whatsapp") || "").trim(),
+      tipo: fd.get("tipo"),
+      data: fd.get("data"),
+      local: (fd.get("local") || "").trim(),
+      detalhes: (fd.get("detalhes") || "").trim(),
+    };
+    if (!f.nome) return mostrarErro("Preenche teu nome para continuar.", pedido.elements.nome);
+    if (!f.tipo) return mostrarErro("Escolhe o tipo de evento para continuar.", campoTipo);
+
+    if (!comFila()) {
+      erro.hidden = true;
+      window.open(`${zap}?text=${encodeURIComponent(linhasDoPedido(f, "Oi, Cooler! Quero um orçamento 🎧").join("\n"))}`, "_blank", "noopener");
       return;
     }
+
+    if (f.whatsapp.replace(/\D/g, "").length < 10) return mostrarErro("Coloca teu WhatsApp com DDD: é por ele que a resposta chega.", pedido.elements.whatsapp);
+    const sit = situacaoDe(f.data);
+    if (sit === "ocupado" || sit === "festa") return mostrarErro("Essa data já está fechada. Escolhe outra no calendário.", campoData);
+
     erro.hidden = true;
-    const linhas = ["Oi, Cooler! Quero um orçamento 🎧", `Nome: ${nome}`, `Evento: ${tipo}`];
-    if (f.get("data")) linhas.push(`Data: ${f.get("data").split("-").reverse().join("/")}`);
-    if ((f.get("local") || "").trim()) linhas.push(`Local: ${f.get("local").trim()}`);
-    if ((f.get("detalhes") || "").trim()) linhas.push(`Detalhes: ${f.get("detalhes").trim()}`);
-    window.open(`${zap}?text=${encodeURIComponent(linhas.join("\n"))}`, "_blank", "noopener");
+    pedido.classList.add("enviando");
+    enviar.disabled = true;
+    try {
+      const [r] = await B.rpc("pedir_data", {
+        p_site: B.site, p_dia: f.data, p_nome: f.nome, p_whatsapp: f.whatsapp,
+        p_tipo: f.tipo, p_cidade: f.local || null, p_mensagem: f.detalhes || null,
+      });
+      mostrarPronto(f, r);
+    } catch (falha) {
+      mostrarErro(falha.message);
+      if (falha.codigo === "data_ocupada") {
+        disponib.set(f.data, { dia: f.data, situacao: "ocupado" });
+        montarCalendario();
+      }
+    } finally {
+      pedido.classList.remove("enviando");
+      enviar.disabled = false;
+    }
   });
+
+  function mostrarPronto(f, r) {
+    const linkPainel = new URL(`admin/?p=${r.codigo}`, document.baseURI).href;
+    const linkMeu = new URL(`pedido.html?c=${r.codigo}`, document.baseURI).href;
+    try { localStorage.setItem("cooler-meu-pedido", r.codigo); } catch {}
+    const prazo = r.vez_fim ? new Date(r.vez_fim) : null;
+    const quando = prazo && `${DIAS[prazo.getDay()]}, ${dois(prazo.getDate())}/${dois(prazo.getMonth() + 1)} às ${dois(prazo.getHours())}h${dois(prazo.getMinutes())}`;
+
+    const msg = linhasDoPedido(f, "Oi, Cooler! Acabei de pedir uma data pela agenda do site 🎧");
+    msg.push("", `Ver e responder o pedido: ${linkPainel}`);
+    const avisar = novaAba(el("a", "botao", "Avisar o Cooler no WhatsApp "));
+    avisar.href = `${zap}?text=${encodeURIComponent(msg.join("\n"))}`;
+    avisar.append(el("span", "seta", "→"));
+    const acompanhar = el("a", "link-seta", "Acompanhar meu pedido ");
+    acompanhar.href = linkMeu;
+    acompanhar.append(el("span", "seta", "→"));
+    const outro = el("button", "link-seta", "Fazer outro pedido");
+    outro.type = "button";
+    outro.addEventListener("click", () => {
+      pronto.hidden = true;
+      pedido.hidden = false;
+      pedido.reset();
+      atualizarDica();
+      pedido.elements.nome.focus();
+    });
+
+    pronto.replaceChildren(
+      el("p", "pedido-ok-selo", r.posicao === 1 ? "Pedido na agenda ✓" : `Você é o ${r.posicao}º da fila`),
+      el("h3", null, dataLonga(f.data)),
+      el("p", null, r.posicao === 1
+        ? `A data fica reservada para você até ${quando}, enquanto o Cooler confirma. Se não houver resposta até lá, ela volta a ficar livre.`
+        : `Tem ${r.posicao - 1 === 1 ? "um pedido" : `${r.posicao - 1} pedidos`} na frente para esse dia. Se não fecharem, a vez passa para você, por ordem de chegada. Acompanha pelo link abaixo.`),
+      el("p", "pedido-ok-passo", "Último passo: manda a mensagem pronta no WhatsApp para o Cooler ver o teu pedido."),
+      avisar,
+      el("div", "pedido-ok-links")
+    );
+    pronto.lastChild.append(acompanhar, outro);
+    pedido.hidden = true;
+    pronto.hidden = false;
+    pronto.focus({ preventScroll: true });
+    pronto.scrollIntoView({ behavior: quietos ? "auto" : "smooth", block: "nearest" });
+
+    // o dia muda de cor no calendário na hora
+    if (r.posicao === 1) disponib.set(f.data, { dia: f.data, situacao: "aguardando" });
+    escolhido = null;
+    montarCalendario();
+    escolha.replaceChildren();
+  }
+
+  /* ---------- parceiros: palco giratório ----------
+     Os cartões ficam num anel 3D que gira devagar (dá para arrastar). Toda logo ocupa
+     o cartão do mesmo jeito: o painel já corta as sobras e tira o fundo liso ao enviar.
+     O cartão da frente acende e pulsa no BPM; o nome dele aparece embaixo. */
+  const secParceiros = $("#parceiros");
+  async function montarParceiros() {
+    if (!B?.ligado) return;
+    let lista;
+    try { lista = await B.rpc("parceiros_publicos", { p_site: B.site }); } catch { return; }
+    if (!lista?.length) return;
+    secParceiros.hidden = false;
+
+    const roda = $("#roda");
+    const anel = $("#roda-anel");
+    const nomeFrente = $("#roda-nome");
+    const giraTudo = !quietos && lista.length > 1;
+    // poucos parceiros: repete a lista para o anel ficar cheio
+    const voltas = giraTudo ? Math.max(1, Math.ceil(10 / lista.length)) : 1;
+    const cartoes = [];
+    for (let v = 0; v < voltas; v++) {
+      lista.forEach((p, k) => {
+        const li = el("li", "roda-item");
+        // mono com versão branca pronta (feita no painel) dispensa o filtro de cor
+        const pronta = p.estilo === "mono" && p.logo_mono;
+        const classe = `roda-cartao estilo-${p.estilo}${pronta ? " pronta" : ""}`;
+        const alvo = p.link ? novaAba(el("a", classe)) : el("div", classe);
+        if (p.link) alvo.href = p.link;
+        alvo.style.setProperty("--fundo-logo", p.fundo);
+        const img = el("img");
+        img.src = B.logoUrl(pronta ? p.logo_mono : p.logo);
+        img.alt = p.nome;
+        img.loading = "lazy";
+        img.decoding = "async";
+        alvo.append(img);
+        if (v > 0) { li.setAttribute("aria-hidden", "true"); alvo.tabIndex = -1; }
+        li.append(alvo);
+        anel.append(li);
+        cartoes.push({ li, alvo, p, k });
+      });
+    }
+    if (!giraTudo) {
+      roda.classList.add("parada");
+      return;
+    }
+
+    const n = cartoes.length;
+    const passo = 360 / n;
+    let raio = 0;
+    const medir = () => {
+      const largura = cartoes[0].li.offsetWidth;
+      raio = Math.round((largura / 2) / Math.tan(Math.PI / n) * 1.3);
+      roda.style.setProperty("--raio", `${raio}px`);
+      cartoes.forEach((c, i) => (c.li.style.transform = `rotateY(${i * passo}deg) translateZ(${raio}px)`));
+    };
+    medir();
+    addEventListener("resize", medir, { passive: true });
+
+    let angulo = 0, vel = 0, arrastando = null, parado = false, naTela = false, anterior = 0, laco = 0, frente = -1;
+    let ate = null; // giro até um cartão (teclado)
+    const AUTO = -7; // graus por segundo
+    const desenhar = () => {
+      anel.style.transform = `translateZ(${-raio}px) rotateY(${angulo}deg)`;
+      let melhor = 0, melhorF = -2;
+      cartoes.forEach((c, i) => {
+        let rel = ((i * passo + angulo) % 360 + 540) % 360 - 180;
+        const f = Math.cos((rel * Math.PI) / 180);
+        c.li.style.setProperty("--luz", Math.max(0, f).toFixed(3));
+        if (f > melhorF) { melhorF = f; melhor = i; }
+      });
+      if (melhor !== frente) {
+        cartoes[frente]?.li.classList.remove("frente");
+        frente = melhor;
+        cartoes[frente].li.classList.add("frente");
+        const p = cartoes[frente].p;
+        nomeFrente.replaceChildren(p.nome, p.link ? el("span", "seta", " ↗") : "");
+      }
+    };
+    const quadro = (t) => {
+      laco = 0;
+      const dt = Math.min(0.05, (t - (anterior || t)) / 1000);
+      anterior = t;
+      if (ate !== null) {
+        const dif = ((ate - angulo) % 360 + 540) % 360 - 180;
+        angulo += dif * Math.min(1, dt * 7);
+        if (Math.abs(dif) < 0.2) ate = null;
+      } else if (!arrastando) {
+        vel += ((parado ? 0 : AUTO) - vel) * Math.min(1, dt * 1.6); // inércia volta ao giro automático
+        angulo += vel * dt;
+      }
+      desenhar();
+      if (naTela && !document.hidden) laco = requestAnimationFrame(quadro);
+    };
+    const ligar = () => { if (!laco && naTela && !document.hidden) { anterior = 0; laco = requestAnimationFrame(quadro); } };
+    new IntersectionObserver((es) => { naTela = es[0].isIntersecting; ligar(); }, { rootMargin: "100px" }).observe(roda);
+    document.addEventListener("visibilitychange", ligar);
+    desenhar();
+
+    roda.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      arrastando = { x: e.clientX, t: performance.now(), moveu: false, id: e.pointerId };
+      ate = null;
+      vel = 0;
+    });
+    roda.addEventListener("pointermove", (e) => {
+      if (!arrastando || e.pointerId !== arrastando.id) return;
+      const dx = e.clientX - arrastando.x;
+      if (!arrastando.moveu && Math.abs(dx) < 6) return;
+      if (!arrastando.moveu) { arrastando.moveu = true; roda.setPointerCapture(e.pointerId); roda.classList.add("arrastando"); }
+      const agoraT = performance.now();
+      const graus = dx * (180 / (raio * Math.PI)) * 1.1;
+      angulo += graus;
+      vel = vel * 0.6 + (graus / Math.max(8, agoraT - arrastando.t)) * 1000 * 0.4;
+      arrastando.x = e.clientX;
+      arrastando.t = agoraT;
+      ligar();
+    }, { passive: true });
+    const soltar = (e) => {
+      if (!arrastando || e.pointerId !== arrastando.id) return;
+      if (arrastando.moveu) {
+        // um arraste não abre o link do cartão
+        roda.addEventListener("click", (c) => { c.preventDefault(); c.stopPropagation(); }, { capture: true, once: true });
+        vel = Math.max(-260, Math.min(260, vel));
+      }
+      arrastando = null;
+      roda.classList.remove("arrastando");
+    };
+    roda.addEventListener("pointerup", soltar);
+    roda.addEventListener("pointercancel", soltar);
+    roda.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") parado = true; });
+    roda.addEventListener("pointerleave", () => { parado = false; });
+    // teclado: o cartão focado gira para a frente
+    roda.addEventListener("focusin", (e) => {
+      const i = cartoes.findIndex((c) => c.alvo === e.target);
+      if (i < 0) return;
+      parado = true;
+      ate = -i * passo;
+      ligar();
+    });
+    roda.addEventListener("focusout", () => { parado = false; });
+  }
+  if ("requestIdleCallback" in window) requestIdleCallback(montarParceiros, { timeout: 1500 });
+  else setTimeout(montarParceiros, 300);
 
   /* ---------- barra do topo e menu ---------- */
   const barra = $("#barra");

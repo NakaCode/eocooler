@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-sem-previa>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seu pedido — É o Cooler</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0a0c16">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a3bff'/%3E%3Crect x='9' y='9' width='14' height='14' rx='3' fill='%23d4ff3a'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/estilo.css?v=2026120321">
+  <link rel="stylesheet" href="css/painel.css?v=2026120321">
+  <script src="js/banco.js?v=2026120321"></script>
+  <script src="js/dados.js?v=2026120321"></script>
+</head>
+<body class="pagina-curta">
+  <header class="pc-topo">
+    <a href="./"><img class="logo" src="assets/logo.png" alt="É o Cooler — voltar ao site" width="832" height="485"></a>
+  </header>
+  <main class="pc-corpo">
+    <p class="rotulo">Agenda</p>
+    <h1 class="pc-titulo">Seu pedido</h1>
+    <div class="pc-cartao" id="cartao" aria-live="polite">
+      <p class="pc-carregando">Carregando…</p>
+    </div>
+    <div class="pc-links">
+      <a class="link-seta" id="zap" href="#">Falar no WhatsApp <span class="seta" aria-hidden="true">→</span></a>
+      <a class="link-seta" href="./#agenda">Ver a agenda <span class="seta" aria-hidden="true">→</span></a>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    const B = window.COOLER_BANCO;
+    const D = window.COOLER;
+    const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+    const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
+    const dois = (n) => String(n).padStart(2, "0");
+    const cartao = document.getElementById("cartao");
+    document.getElementById("zap").href = `https://wa.me/${D.contato.whatsapp}`;
+
+    const codigo = new URLSearchParams(location.search).get("c") || localStorage.getItem("cooler-meu-pedido");
+
+    const el = (tag, cls, texto) => {
+      const n = document.createElement(tag);
+      if (cls) n.className = cls;
+      if (texto != null) n.textContent = texto;
+      return n;
+    };
+    const dataLonga = (iso) => {
+      const d = new Date(`${iso}T12:00:00`);
+      return `${DIAS[d.getDay()]}, ${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+    };
+    const momento = (ts) => {
+      const d = new Date(ts);
+      return `${DIAS[d.getDay()]}, ${dois(d.getDate())}/${dois(d.getMonth() + 1)} às ${dois(d.getHours())}h${dois(d.getMinutes())}`;
+    };
+    const falta = (ts) => {
+      const min = Math.max(0, Math.round((new Date(ts) - Date.now()) / 60000));
+      return min >= 60 ? `${Math.floor(min / 60)} h ${dois(min % 60)} min` : `${min} min`;
+    };
+
+    const TEXTOS = {
+      aguardando: (p) => ["Esperando a resposta", `A data está guardada para você até ${momento(p.vez_fim)} (faltam ${falta(p.vez_fim)}). Se não houver resposta até lá, ela volta a ficar livre.`],
+      na_fila: (p) => [`Você é o ${p.posicao}º da fila`, "Tem pedido na frente esperando resposta para esse dia. Se ele não fechar, a vez passa para você, por ordem de chegada, e a resposta vem por aqui e no WhatsApp."],
+      confirmado: () => ["Data confirmada!", "Está na agenda. Agora é combinar os detalhes com o Cooler pelo WhatsApp."],
+      recusado: () => ["Não vai rolar nessa data", "O Cooler não pode atender esse dia. Chama no WhatsApp para ver outras datas."],
+      expirado: () => ["O prazo passou", "Não houve resposta a tempo e a data voltou a ficar livre na agenda. Se ainda quiser, faz um novo pedido ou chama no WhatsApp."],
+      data_fechada: () => ["Essa data foi fechada", "O dia acabou sendo fechado para outro evento. Escolhe outra data na agenda ou chama no WhatsApp."],
+      cancelado: () => ["Pedido cancelado", "Esse pedido não está mais ativo. Chama no WhatsApp se precisar."],
+    };
+
+    async function carregar() {
+      if (!codigo) {
+        cartao.replaceChildren(el("p", null, "Não achamos o código do pedido. Use o link que apareceu quando você fez o pedido."));
+        return;
+      }
+      if (!B?.ligado) {
+        cartao.replaceChildren(el("p", null, "A agenda online ainda não está ligada. Chama no WhatsApp."));
+        return;
+      }
+      try {
+        const [p] = await B.rpc("consultar_pedido", { p_codigo: codigo });
+        const [titulo, texto] = (TEXTOS[p.situacao] || TEXTOS.cancelado)(p);
+        cartao.className = `pc-cartao sit-${p.situacao}`;
+        cartao.replaceChildren(
+          el("p", "pc-selo", titulo),
+          el("h2", null, dataLonga(p.dia)),
+          p.tipo ? el("p", "pc-tipo", p.tipo) : "",
+          el("p", null, texto)
+        );
+      } catch (e) {
+        cartao.replaceChildren(el("p", null, e.message));
+      }
+    }
+    carregar();
+    setInterval(carregar, 60000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
+  })();
+  </script>
+</body>
+</html>
