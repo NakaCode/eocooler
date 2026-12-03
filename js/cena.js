@@ -30,9 +30,7 @@ const BPM = 126;
 let semente = 23;
 const sorte = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
 
-// celular: começa direto na qualidade leve (sem esperar quadros lentos para descobrir)
-const celular = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 600;
-renderer.setPixelRatio(Math.min(devicePixelRatio, celular ? 1 : 1.75));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.1;
 renderer.transmissionResolutionScale = 0.6;
@@ -288,7 +286,7 @@ const poeira = (() => {
 })();
 
 /* ---- pós-processamento: brilho de neon ---- */
-const alvo = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: celular ? 0 : 4 });
+const alvo = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
 const composer = new EffectComposer(renderer, alvo);
 composer.addPass(new RenderPass(cena, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.6, 0.7, 0.62);
@@ -404,7 +402,7 @@ let amostras = 0;
 function medir(bruto) {
   if (nivel > 2 || bruto > 0.25) return; // aba em segundo plano não conta
   somaDt += bruto;
-  if (++amostras < (celular ? 40 : 80)) return;
+  if (++amostras < 80) return;
   const media = somaDt / amostras;
   somaDt = 0;
   amostras = 0;
@@ -417,19 +415,12 @@ function medir(bruto) {
   } else if (nivel === 2) {
     bloom.enabled = false;
   } else {
-    geloBarato();
+    // gelo "barato": sem refração de verdade
+    gelo.transmission = 0;
+    gelo.transparent = true;
+    gelo.opacity = 0.42;
+    gelo.needsUpdate = true;
   }
-}
-// gelo "barato": sem refração de verdade
-function geloBarato() {
-  gelo.transmission = 0;
-  gelo.transparent = true;
-  gelo.opacity = 0.42;
-  gelo.needsUpdate = true;
-}
-if (celular) {
-  geloBarato();
-  nivel = 1; // resolução já está em 1; se ainda ficar lento, o próximo passo desliga o brilho
 }
 
 // só anima enquanto a abertura está na tela
