@@ -9,9 +9,11 @@ nenhuma conta dela em outro serviço (Google, Instagram etc.).
 |---|---|
 | `migrations/20261203000000_agenda.sql` | tabelas, regras da fila (24 h, ordem de chegada), permissões e funções |
 | `migrations/20261203010000_parceiros.sql` | parceiros + balde de logos no Storage |
+| `migrations/20261211000000_camera.sql` | câmera da festa: horários, código do QR, balde privado `fotos` e quem pode enviar |
 | `seed.sql` | o site "cooler" + as festas que estavam em `js/dados.js` (pode rodar no projeto de verdade) |
 | `seed-local.sql` | conta de teste e pedidos de exemplo, **só para o banco local** |
 | `tests/agenda.sql` | 55 testes das regras (rodam numa transação desfeita) |
+| `tests/camera.sql` | testes da câmera da festa (idem) |
 | `templates/codigo.html` | e-mail com o código de entrada do painel |
 | `config.toml` | só para o Supabase **local** (portas 553xx) |
 
@@ -48,6 +50,21 @@ nenhuma conta dela em outro serviço (Google, Instagram etc.).
 > Plano gratuito: o Supabase pausa projetos parados há 7 dias. O workflow
 > `.github/workflows/manter-banco.yml` consulta o banco uma vez por dia para evitar isso
 > (crie os segredos `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` no repositório).
+
+## Câmera da festa
+
+O convidado abre `foto/?f=<código>` pelo QR do telão, tira a foto com a moldura e ela vai para o balde
+privado `fotos` (só a dona vê). Para ligar a câmera de uma festa, no SQL Editor:
+```sql
+update public.festas
+   set camera_codigo = coalesce(camera_codigo, interno.novo_codigo()),
+       moldura       = 'assets/molduras/<arquivo>.png',
+       camera_abre   = '2026-12-12 21:00-03',
+       camera_fecha  = '2026-12-13 14:00-03'
+ where site_id = 'cooler' and dia = '2026-12-12'
+returning camera_codigo;
+```
+O slide do QR para o telão sai em `foto/telao.html?f=<código>`. Desligar: `camera_abre = null, camera_fecha = null`.
 
 ## Outro cliente no mesmo banco
 

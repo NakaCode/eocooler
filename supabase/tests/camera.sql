@@ -1,0 +1,154 @@
+-- Testes da câmera da festa. Rodam numa transação desfeita no fim (nada fica no banco).
+--   docker exec -i supabase_db_cooler psql -U postgres -v ON_ERROR_STOP=1 -f - < supabase/tests/camera.sql
+\set QUIET on
+begin;
+
+-- ---------- utilidades (as mesmas de agenda.sql) ----------
+create function pg_temp.ok(cond boolean, nome text) returns void language plpgsql as $$
+begin
+  if cond is not true then raise exception 'FALHOU: %', nome; end if;
+  raise notice 'ok  %', nome;
+end $$;
+
+create function pg_temp.erro_de(sql text) returns text language plpgsql as $$
+begin
+  execute sql;
+  return null;
+exception when others then
+  return sqlerrm;
+end $$;
+
+create function pg_temp.como_visitante() returns void language plpgsql as $$
+begin
+  perform set_config('role', 'anon', true);
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+end $$;
+
+create function pg_temp.como(usuario uuid) returns void language plpgsql as $$
+begin
+  perform set_config('role', 'authenticated', true);
+  perform set_config('request.jwt.claims', json_build_object('sub', usuario, 'role', 'authenticated')::text, true);
+end $$;
+
+create function pg_temp.como_admin() returns void language plpgsql as $$
+begin
+  perform set_config('role', 'postgres', true);
+end $$;
+
+grant execute on all functions in schema pg_temp to anon, authenticated;
+
+-- ---------- cenário ----------
+insert into auth.users (id, instance_id, aud, role, email)
+values ('00000000-0000-0000-0000-00000000d0a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'dona@teste.local'),
+       ('00000000-0000-0000-0000-00000000e5e1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'outro@teste.local');
+insert into public.sites (id, nome) values ('outro-site', 'Outro');
+insert into public.membros values ('cooler', '00000000-0000-0000-0000-00000000d0a1'),
+                                  ('outro-site', '00000000-0000-0000-0000-00000000e5e1');
+
+create function pg_temp.hoje() returns date language sql as $$ select (now() at time zone 'America/Sao_Paulo')::date $$;
+
+-- uma festa por situação da câmera (dias distantes, para não esbarrar no seed)
+insert into public.festas (site_id, dia, titulo, endereco, camera_codigo, moldura, camera_abre, camera_fecha) values
+  ('cooler', pg_temp.hoje() + 150, 'Aberta',    'Rua Secreta, 1', 'testecam23', 'assets/molduras/teste.png', now() - interval '1 hour', now() + interval '1 hour'),
+  ('cooler', pg_temp.hoje() + 151, 'Antes',     null, 'testeantes', null, now() + interval '1 hour', now() + interval '2 hours'),
+  ('cooler', pg_temp.hoje() + 152, 'Fechada',   null, 'testefecha', null, now() - interval '2 hours', now() - interval '1 hour'),
+  ('cooler', pg_temp.hoje() + 153, 'Lotada',    null, 'testerapaz', null, now() - interval '1 hour', now() + interval '1 hour'),
+  ('cooler', pg_temp.hoje() + 154, 'Desligada', null, 'testenada2', null, null, null);
+
+-- ids das festas, legíveis por qualquer papel durante o teste
+create temp table t (chave text primary key, valor text);
+grant all on t to anon, authenticated;
+insert into t select camera_codigo, id::text from public.festas where camera_codigo like 'teste%';
+create function pg_temp.id(codigo text) returns text language sql as $$ select valor from t where chave = codigo $$;
+create function pg_temp.foto(codigo text, arquivo text, site text default 'cooler') returns text language sql as $$
+  select format('%s/%s/%s', site, pg_temp.id(codigo), arquivo) $$;
+create function pg_temp.envia(nome text) returns text language sql as $$
+  select pg_temp.erro_de(format($q$insert into storage.objects (bucket_id, name) values ('fotos', %L)$q$, nome)) $$;
+
+-- teto baixo para testar a lotação: a festa "Lotada" já tem 2 fotos (e miniaturas não contam)
+update public.sites set fotos_teto = 2 where id = 'cooler';
+insert into storage.objects (bucket_id, name) values
+  ('fotos', pg_temp.foto('testerapaz', '1765500000001-aaaaaa.jpg')),
+  ('fotos', pg_temp.foto('testerapaz', '1765500000002-bbbbbb.jpg'));
+
+-- ===================================================================
+-- regras das colunas (como dono do banco)
+select pg_temp.ok(pg_temp.erro_de($$update public.festas set camera_fecha = null where camera_codigo = 'testecam23'$$) is not null,
+                  'abre sem fecha é recusado');
+select pg_temp.ok(pg_temp.erro_de($$update public.festas set camera_fecha = camera_abre - interval '1 minute' where camera_codigo = 'testecam23'$$) is not null,
+                  'fecha antes de abrir é recusado');
+select pg_temp.ok(pg_temp.erro_de($$update public.festas set camera_codigo = 'curto' where camera_codigo = 'testecam23'$$) is not null,
+                  'código fora do formato é recusado');
+select pg_temp.ok(pg_temp.erro_de($$update public.festas set camera_codigo = 'testeloiro' where camera_codigo = 'testecam23'$$) is not null,
+                  'código com letra confundível (l, o, i) é recusado');
+select pg_temp.ok(pg_temp.erro_de($$update public.festas set moldura = 'https://x.com/a.png' where camera_codigo = 'testecam23'$$) is not null,
+                  'moldura fora de assets/molduras é recusada');
+select pg_temp.ok((select fotos_teto = 1000 and fotos_dias = 15 from public.sites where id = 'outro-site'),
+                  'site novo nasce com teto 1000 e 15 dias');
+select pg_temp.ok((select not public and file_size_limit = 1048576 and allowed_mime_types = array['image/jpeg']
+                     from storage.buckets where id = 'fotos'), 'balde fotos é privado, 1 MiB, só JPEG');
+
+-- ===================================================================
+select pg_temp.como_visitante();
+
+select pg_temp.ok((select count(*) from public.camera_festa('naoexiste2')) = 0, 'código inexistente não devolve nada');
+select pg_temp.ok((select count(*) from public.camera_festa('testenada2')) = 0, 'câmera desligada não devolve nada');
+select pg_temp.ok((select situacao = 'aberta' and titulo = 'Aberta' and moldura = 'assets/molduras/teste.png'
+                     and festa_id::text = pg_temp.id('testecam23') and site_id = 'cooler'
+                     from public.camera_festa('testecam23')), 'câmera aberta');
+select pg_temp.ok((select situacao from public.camera_festa('testeantes')) = 'antes', 'câmera antes de abrir');
+select pg_temp.ok((select situacao from public.camera_festa('testefecha')) = 'fechada', 'câmera fechada');
+select pg_temp.ok((select situacao from public.camera_festa('testerapaz')) = 'lotada', 'lotada quando chega no teto');
+select pg_temp.ok(pg_get_function_result('public.camera_festa(text)'::regprocedure) !~ '(endereco|bairro|mapa)',
+                  'camera_festa não expõe endereço');
+
+-- envio do convidado
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testecam23', '1765500000000-abc123.jpg')) is null, 'visitante envia foto na festa aberta');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testecam23', 'mini/1765500000000-abc123.jpg')) is null, 'visitante envia miniatura');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testecam23', '1765500000003-xyz789--fulano.da_silva.jpg')) is null, 'nome com @ aceito');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testefecha', '1765500000000-abc123.jpg')) is not null, 'recusa festa fechada');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testeantes', '1765500000000-abc123.jpg')) is not null, 'recusa festa antes de abrir');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testerapaz', '1765500000000-abc123.jpg')) is not null, 'recusa festa lotada');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testenada2', '1765500000000-abc123.jpg')) is not null, 'recusa festa com câmera desligada');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testecam23', '1765500000000-abc123.jpg', 'outro-site')) is not null, 'recusa site errado na pasta');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testecam23', '../x.jpg')) is not null
+                  and pg_temp.envia(pg_temp.foto('testecam23', '1765500000000-abc123.png')) is not null
+                  and pg_temp.envia(pg_temp.foto('testecam23', 'mini/mini/1765500000000-abc123.jpg')) is not null
+                  and pg_temp.envia(pg_temp.foto('testecam23', '1765500000000-ABC123.jpg')) is not null
+                  and pg_temp.envia('cooler/nao-e-uuid/1765500000000-abc123.jpg') is not null,
+                  'recusa nome fora do padrão');
+select pg_temp.ok(pg_temp.erro_de($$insert into storage.objects (bucket_id, name) values ('parceiros', 'cooler/x.png')$$) is not null,
+                  'visitante não envia para outro balde');
+select pg_temp.ok((select count(*) from storage.objects where bucket_id = 'fotos') = 0, 'visitante não lê fotos');
+select pg_temp.ok((select count(*) from (select 1 from storage.objects where bucket_id = 'fotos' for update) x) = 0
+                  and pg_temp.erro_de($$update storage.objects set name = name where bucket_id = 'fotos'$$) is null
+                  and pg_temp.erro_de($$delete from storage.objects where bucket_id = 'fotos'$$) is null,
+                  'visitante não troca nem apaga (nada visível)');
+
+-- teto: miniaturas contam à parte, com o mesmo teto
+select pg_temp.como_admin();
+insert into storage.objects (bucket_id, name) values ('fotos', pg_temp.foto('testerapaz', 'mini/1765500000001-aaaaaa.jpg'));
+select pg_temp.como_visitante();
+select pg_temp.ok((select situacao from public.camera_festa('testecam23')) = 'lotada', 'a aberta lota com 2 fotos (teto 2)');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testerapaz', 'mini/1765500000002-bbbbbb.jpg')) is null, 'miniatura entra enquanto há vaga de miniatura');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testerapaz', 'mini/1765500000004-cccccc.jpg')) is not null, 'miniatura também tem teto');
+
+-- ===================================================================
+-- dona do site
+select pg_temp.como('00000000-0000-0000-0000-00000000d0a1');
+select pg_temp.ok((select count(*) from storage.objects where bucket_id = 'fotos') = 7, 'membro vê as fotos do site');
+delete from storage.objects where bucket_id = 'fotos' and name = pg_temp.foto('testecam23', '1765500000000-abc123.jpg');
+select pg_temp.como_admin();
+select pg_temp.ok(not exists (select 1 from storage.objects where name = pg_temp.foto('testecam23', '1765500000000-abc123.jpg')),
+                  'membro apaga foto');
+
+-- dona de outro site
+select pg_temp.como('00000000-0000-0000-0000-00000000e5e1');
+select pg_temp.ok((select count(*) from storage.objects where bucket_id = 'fotos') = 0, 'outro site não vê as fotos');
+delete from storage.objects where bucket_id = 'fotos';
+select pg_temp.como_admin();
+select pg_temp.ok((select count(*) from storage.objects where bucket_id = 'fotos') = 6, 'outro site não apaga as fotos');
+
+\echo
+\echo TODOS OS TESTES PASSARAM
+rollback;

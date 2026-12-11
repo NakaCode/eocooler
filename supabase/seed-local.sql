@@ -21,3 +21,8 @@ insert into public.membros (site_id, user_id) values ('cooler', '11111111-1111-4
 select public.pedir_data('cooler', current_date + 23, 'Júlia (exemplo)', '51999990101', 'Casamentos', 'Tavares', 'Casamento no fim da tarde, uns 120 convidados.');
 select public.pedir_data('cooler', current_date + 23, 'Rafael (exemplo)', '51999990102', 'Aniversários & confraternizações', 'Mostardas', 'Aniversário de 30 anos.');
 select public.pedir_data('cooler', current_date + 37, 'Bianca (exemplo)', '51999990103', '15 anos', 'Capivari do Sul', null);
+
+-- Festa de teste da câmera (oculta no site): http://localhost:5173/foto/?f=testecam23
+insert into public.festas (site_id, dia, hora, titulo, selo, acesso, camera_codigo, moldura, camera_abre, camera_fecha)
+values ('cooler', current_date + 200, '22:00', 'Festa de teste da câmera', 'Só no banco local', 'oculto',
+        'testecam23', 'assets/molduras/teste.png', now() - interval '1 hour', now() + interval '30 days');
