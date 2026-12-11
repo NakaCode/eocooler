@@ -185,9 +185,14 @@ async function disparar() {
   botao.disabled = true;
   const flash = $("#flash");
   if (frente) { flash.classList.add("ativo"); await espera(180); }
+  // religaram a moldura durante o clarão e ela ainda não carregou: não sai foto sem ela
+  if (faltaMoldura()) {
+    flash.classList.remove("ativo");
+    return acertarDisparo();
+  }
   capturada = desenhar(video, video.videoWidth, video.videoHeight, frente);
   flash.classList.remove("ativo");
-  botao.disabled = false;
+  acertarDisparo();
   irParaPrevia();
 }
 
@@ -203,6 +208,7 @@ async function deArquivo(arquivo) {
       i.onerror = erro;
       i.src = url;
     });
+    await esperarMoldura(); // podem ter religado a moldura enquanto a foto abria
     capturada = desenhar(img, img.naturalWidth, img.naturalHeight, false);
     irParaPrevia();
   } catch {
