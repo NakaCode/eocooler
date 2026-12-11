@@ -60,6 +60,9 @@ create temp table t (chave text primary key, valor text);
 grant all on t to anon, authenticated;
 insert into t select camera_codigo, id::text from public.festas where camera_codigo like 'teste%';
 create function pg_temp.id(codigo text) returns text language sql as $$ select valor from t where chave = codigo $$;
+create function pg_temp.valor(k text) returns text language sql as $$ select valor from t where chave = k $$;
+create function pg_temp.guarda(k text, v text) returns void language sql as $$
+  insert into t values (k, v) on conflict (chave) do update set valor = excluded.valor $$;
 create function pg_temp.foto(codigo text, arquivo text, site text default 'cooler') returns text language sql as $$
   select format('%s/%s/%s', site, pg_temp.id(codigo), arquivo) $$;
 create function pg_temp.envia(nome text) returns text language sql as $$
@@ -152,6 +155,50 @@ select pg_temp.ok((select count(*) from storage.objects where bucket_id = 'fotos
 delete from storage.objects where bucket_id = 'fotos';
 select pg_temp.como_admin();
 select pg_temp.ok((select count(*) from storage.objects where bucket_id = 'fotos') = 6, 'outro site não apaga as fotos');
+
+-- ===================================================================
+-- painel: aba Fotos (20261211010000_camera_painel.sql)
+-- festas extras: uma com hora e sem câmera, outra sem hora
+insert into public.festas (site_id, dia, hora, titulo) values
+  ('cooler', '2027-03-06', '22:00', 'Com hora'),
+  ('cooler', '2027-03-13', null, 'Sem hora');
+insert into t select titulo, id::text from public.festas where titulo in ('Com hora', 'Sem hora');
+
+select pg_temp.como_visitante();
+select pg_temp.ok(pg_temp.erro_de($$select * from public.painel_fotos('cooler')$$) like '%permission denied%', 'visitante não chama painel_fotos');
+select pg_temp.ok(pg_temp.erro_de(format($$select public.ligar_camera(%L)$$, pg_temp.id('Com hora'))) like '%permission denied%', 'visitante não liga câmera');
+
+select pg_temp.como('00000000-0000-0000-0000-00000000e5e1');
+select pg_temp.ok(pg_temp.erro_de($$select * from public.painel_fotos('cooler')$$) = 'sem_permissao', 'outro site não vê painel_fotos');
+select pg_temp.ok(pg_temp.erro_de(format($$select public.ligar_camera(%L)$$, pg_temp.id('Com hora'))) = 'sem_permissao', 'outro site não liga câmera');
+select pg_temp.ok(pg_temp.erro_de(format($$select public.desligar_camera(%L)$$, pg_temp.id('testecam23'))) = 'sem_permissao', 'outro site não desliga câmera');
+
+select pg_temp.como('00000000-0000-0000-0000-00000000d0a1');
+select pg_temp.ok((select fotos = 1 from public.painel_fotos('cooler') where festa_id::text = pg_temp.id('testecam23')), 'contagem ignora miniaturas');
+select pg_temp.ok((select fotos = 2 and apaga_em = dia + 15 from public.painel_fotos('cooler') where festa_id::text = pg_temp.id('testerapaz')),
+                  'apaga_em = dia + fotos_dias');
+select pg_temp.ok((select count(*) from public.painel_fotos('cooler') where festa_id::text = pg_temp.id('Com hora')) = 0,
+                  'festa sem câmera e sem fotos não aparece');
+select pg_temp.guarda('cod-com-hora', public.ligar_camera(pg_temp.id('Com hora')::uuid));
+select pg_temp.ok(pg_temp.valor('cod-com-hora') ~ '^[a-hjkmnp-z2-9]{10}$', 'ligar_camera gera código');
+select pg_temp.ok((select camera_abre = '2027-03-06 21:00-03' and camera_fecha = '2027-03-07 14:00-03'
+                     from public.painel_fotos('cooler') where festa_id::text = pg_temp.id('Com hora')),
+                  'ligar_camera usa 1 h antes e 14h do dia seguinte');
+select public.ligar_camera(pg_temp.id('Sem hora')::uuid);
+select pg_temp.ok((select camera_abre = '2027-03-13 21:00-03' from public.painel_fotos('cooler') where festa_id::text = pg_temp.id('Sem hora')),
+                  'festa sem hora abre às 21h');
+-- (dois comandos: dentro do mesmo comando a leitura não vê o update da função)
+select pg_temp.guarda('cod-de-novo', public.ligar_camera(pg_temp.id('Com hora')::uuid, '2027-03-06 20:00-03', '2027-03-07 06:00-03'));
+select pg_temp.ok(pg_temp.valor('cod-de-novo') = pg_temp.valor('cod-com-hora')
+                  and (select camera_abre = '2027-03-06 20:00-03' and camera_fecha = '2027-03-07 06:00-03'
+                         from public.painel_fotos('cooler') where festa_id::text = pg_temp.id('Com hora')),
+                  'ligar_camera com horários escolhidos mantém o código');
+select pg_temp.ok(pg_temp.erro_de(format($$select public.ligar_camera(%L, '2027-03-07 06:00-03', '2027-03-06 20:00-03')$$, pg_temp.id('Com hora'))) is not null,
+                  'fechar antes de abrir é recusado');
+select public.desligar_camera(pg_temp.id('Com hora')::uuid);
+select pg_temp.ok((select camera_abre is null and camera_fecha is null and camera_codigo = pg_temp.valor('cod-com-hora')
+                     from public.painel_fotos('cooler') where festa_id::text = pg_temp.id('Com hora')),
+                  'desligar mantém o código e a festa segue na lista');
 
 \echo
 \echo TODOS OS TESTES PASSARAM

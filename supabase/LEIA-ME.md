@@ -10,6 +10,7 @@ nenhuma conta dela em outro serviço (Google, Instagram etc.).
 | `migrations/20261203000000_agenda.sql` | tabelas, regras da fila (24 h, ordem de chegada), permissões e funções |
 | `migrations/20261203010000_parceiros.sql` | parceiros + balde de logos no Storage |
 | `migrations/20261211000000_camera.sql` | câmera da festa: horários, código do QR, balde privado `fotos` e quem pode enviar |
+| `migrations/20261211010000_camera_painel.sql` | aba Fotos do painel: lista das festas com câmera, ligar e desligar a câmera |
 | `seed.sql` | o site "cooler" + as festas que estavam em `js/dados.js` (pode rodar no projeto de verdade) |
 | `seed-local.sql` | conta de teste e pedidos de exemplo, **só para o banco local** |
 | `tests/agenda.sql` | 55 testes das regras (rodam numa transação desfeita) |

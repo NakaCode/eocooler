@@ -2,6 +2,7 @@
    marca datas e cadastra as festas da casa. Tudo passa pelas regras do banco
    (supabase/migrations): o painel só mostra e pede; quem decide é o banco. */
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { verFotos } from "./painel-fotos.js?v=2026121101";
 
 const B = window.COOLER_BANCO;
 const D = window.COOLER;
@@ -333,11 +334,13 @@ $("#sair").addEventListener("click", async () => {
 });
 
 /* ---------- abas ---------- */
+// o que a aba Fotos (js/painel-fotos.js) usa do painel
+const ctxFotos = { sb, SITE, corpo, el, botao, cabeca, vazio, avisar, ocupado, msgErro, carregando, estado, abrirFolha, folha, linkNovo };
 function irPara(aba) {
   estado.aba = aba;
   if (codigoAberto) { codigoAberto = null; history.replaceState(null, "", location.pathname); }
   $$("button", abas).forEach((b) => b.setAttribute("aria-current", String(b.dataset.aba === aba)));
-  ({ pedidos: verPedidos, agenda: verAgenda, festas: verFestas, parceiros: verParceiros })[aba]();
+  ({ pedidos: verPedidos, agenda: verAgenda, festas: verFestas, fotos: () => verFotos(ctxFotos), parceiros: verParceiros })[aba]();
   scrollTo(0, 0);
 }
 abas.addEventListener("click", (e) => {
