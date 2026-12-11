@@ -39,7 +39,7 @@
 
 ---
 
-### Tarefa 1: Banco da câmera (essencial)
+### Task 1: Banco da câmera (essencial)
 
 **Files:**
 - Create: `supabase/migrations/20261211000000_camera.sql`
@@ -75,7 +75,7 @@
 - [ ] **Passo 6: Conferir o limite de tamanho pela API** — com `curl` e a chave publishable local, enviar um JPEG de 1,2 MB para `/storage/v1/object/fotos/cooler/<id>/<nome válido>`; esperado: recusado (413/400). Um de 300 KB: aceito (200).
 - [ ] **Passo 7: Commit** — `git add supabase/ && git commit -m "Banco da câmera da festa"`.
 
-### Tarefa 2: Utilitários da câmera (essencial)
+### Task 2: Utilitários da câmera (essencial)
 
 **Files:**
 - Create: `js/foto-util.js` (módulo ES, sem DOM)
@@ -106,7 +106,7 @@
 - [ ] **Passo 4: Rodar e ver passar** — `node --test tests/`; esperado: todos `ok`.
 - [ ] **Passo 5: Commit** — `git add js/foto-util.js tests/ && git commit -m "Utilitários da câmera"`.
 
-### Tarefa 3: Página da câmera (essencial)
+### Task 3: Página da câmera (essencial)
 
 **Files:**
 - Create: `foto/index.html` (`<html lang="pt-BR" data-sem-previa>`, `noindex`, carrega `../js/banco.js` e `../js/foto.js` como módulo)
@@ -133,7 +133,7 @@ Telas, nesta ordem (uma `<section>` por estado, só uma visível):
 - [ ] **Passo 5: Fila sem internet** — derrubar o banco local (`npx supabase stop`), tirar foto, fechar a aba, subir o banco, reabrir o link; esperado: a foto pendente sai sozinha.
 - [ ] **Passo 6: Commit** — `git add foto/ js/foto.js css/foto.css assets/molduras/teste.png && git commit -m "Página da câmera da festa"`.
 
-### Tarefa 4: Moldura da Colônia de Férias (essencial)
+### Task 4: Moldura da Colônia de Férias (essencial)
 
 **Files:**
 - Create: `divulgacao/molduras/colonia-de-ferias.html` (fonte da arte; pasta já fora do git)
@@ -150,7 +150,7 @@ Arte (do flyer em `divulgacao/flyer-colonia-de-ferias/flyer.jpg`): faixa de cima
 - [ ] **Passo 3: Prévia para o usuário** — a moldura sobre uma foto de festa de `assets/galeria/`, mostrada a ele; ajustar até ele aprovar.
 - [ ] **Passo 4: Commit** — `git add assets/molduras/ && git commit -m "Moldura da Colônia de Férias"`.
 
-### Tarefa 5: Tela do QR para o telão (essencial)
+### Task 5: Tela do QR para o telão (essencial)
 
 **Files:**
 - Create: `foto/telao.html` + `js/telao.js` (módulo; `qrcode-generator` de `https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/+esm`)
@@ -165,7 +165,7 @@ Desenha num canvas 1920×1080: QR grande (correção M) apontando para `https://
 - [ ] **Passo 2: Conferir o QR** — ler o QR do PNG baixado com a câmera de um celular (ou decodificar no navegador do painel); esperado: abre o endereço da Global Constraints.
 - [ ] **Passo 3: Commit** — `git add foto/telao.html js/telao.js && git commit -m "Slide do QR para o telão"`.
 
-### Tarefa 6: Colocar no ar e testar no celular (essencial)
+### Task 6: Colocar no ar e testar no celular (essencial)
 
 **Files:**
 - Modify: `foto/index.html`, `foto/telao.html` (`?v=`)
@@ -178,7 +178,7 @@ Desenha num canvas 1920×1080: QR grande (correção M) apontando para `https://
 - [ ] **Passo 5: Corrigir o que o teste mostrar** (cada correção = commit + push).
 - [ ] **Passo 6: Janela de verdade e limpeza do teste** — usuário roda `update festas set camera_abre = '2026-12-12 21:00-03', camera_fecha = '2026-12-13 14:00-03' where site_id = 'cooler' and dia = '2026-12-12'` e apaga as fotos de teste no Storage (pela aba Storage do Supabase). Entregar o PNG do slide para o loop do telão.
 
-### Tarefa 7: Aba Fotos no painel
+### Task 7: Aba Fotos no painel
 
 **Files:**
 - Create: `supabase/migrations/20261211010000_camera_painel.sql`, acrescentar testes em `supabase/tests/camera.sql`
@@ -199,7 +199,7 @@ Tela: lista de festas de `painel_fotos` (estado da câmera, nº de fotos, "Essas
 - [ ] **Passo 3: Aba Fotos**; conferir no painel local (conta de `seed-local.sql`) com as fotos enviadas na Tarefa 3: grade, foto grande, apagar uma, .zip abre com os arquivos, apagar todas.
 - [ ] **Passo 4: Commit, push** e usuário cola a migração no SQL Editor.
 
-### Tarefa 8: Limpeza automática
+### Task 8: Limpeza automática
 
 **Files:**
 - Create: `supabase/migrations/20261211020000_limpeza_fotos.sql`, testes em `supabase/tests/camera.sql`
