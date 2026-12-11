@@ -38,7 +38,7 @@ nenhuma conta dela em outro serviço (Google, Instagram etc.).
    deixe a senha mínima em 8 caracteres.
 6. **Authentication → Emails → SMTP**: configure um envio próprio (por exemplo Resend, com um domínio seu).
    O envio que já vem no Supabase é só para testes e tem limite muito baixo.
-7. **Authentication → URL Configuration**: Site URL = `https://nakacode.github.io/eocooler/admin/`.
+7. **Authentication → URL Configuration**: Site URL = `https://eocooler.com.br/admin/`.
 8. Cadastre a dona: **Authentication → Users → Add user** (e-mail dela, "auto confirm").
    Pode já definir uma senha e passar para ela, ou deixar sem: no primeiro acesso ela entra com
    código por e-mail e o painel pede para criar a senha. Depois, no SQL Editor:
