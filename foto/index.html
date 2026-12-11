@@ -10,9 +10,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/foto.css?v=2026121201">
+  <link rel="stylesheet" href="../css/foto.css?v=2026121202">
   <script src="../js/banco.js?v=2026121201"></script>
-  <script type="module" src="../js/foto.js?v=2026121201"></script>
+  <script type="module" src="../js/foto.js?v=2026121202"></script>
 </head>
 <body>
   <!-- carregando -->
@@ -51,7 +51,9 @@
       <div class="flash" id="flash"></div>
     </div>
     <div class="controles">
-      <span class="vazio"></span>
+      <button class="redondo" type="button" id="moldura-alterna" aria-pressed="true" aria-label="Tirar a moldura" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1"/><rect x="8.5" y="6.5" width="7" height="11"/><path class="risco" d="M3.5 20.5 20.5 3.5"/></svg>
+      </button>
       <button class="disparador" type="button" id="disparar" aria-label="Tirar foto"></button>
       <button class="redondo" type="button" id="trocar" aria-label="Trocar câmera">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 12.5a3 3 0 0 1 5-1.5l1 1m0-2.5V12h-2.5M14.5 14.5a3 3 0 0 1-5 1.5l-1-1m0 2.5V15H11"/></svg>

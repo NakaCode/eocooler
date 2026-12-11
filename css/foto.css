@@ -130,6 +130,7 @@ button, input { font: inherit; color: inherit; }
 .espera-moldura[hidden] { display: none; }
 .moldura { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .moldura:not([src]) { display: none; }
+.moldura[hidden] { display: none; }
 .flash {
   position: fixed;
   inset: 0;
@@ -186,6 +187,14 @@ button, input { font: inherit; color: inherit; }
   cursor: pointer;
 }
 .redondo svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: #fff; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+/* posições fixas: com um botão escondido, os outros não mudam de lugar */
+.controles > #moldura-alterna { grid-column: 1; justify-self: start; }
+.controles > .disparador { grid-column: 2; }
+.controles > #trocar { grid-column: 3; }
+#moldura-alterna[hidden] { display: none; }
+#moldura-alterna .risco { display: none; }
+#moldura-alterna[aria-pressed="false"] .risco { display: inline; }
+#moldura-alterna[aria-pressed="false"] rect { opacity: 0.55; }
 .campo-insta { display: flex; align-items: center; gap: 0.6rem; width: 100%; background: var(--campo); padding: 0 0.9rem; }
 .campo-insta span { font-size: 0.8rem; color: var(--suave); white-space: nowrap; }
 .campo-insta input {

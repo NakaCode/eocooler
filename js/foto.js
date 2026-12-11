@@ -1,12 +1,12 @@
 /* Câmera da festa: foto/?f=<código>.
-   O convidado tira a foto com a moldura da festa; ela vai para o balde "fotos"
+   O convidado tira a foto com a moldura da festa (ou sem, se desligar); ela vai para o balde "fotos"
    (só a organização vê) e fica com ele para salvar/postar. Quem decide se a câmera
    está aberta é o banco (camera_festa), nunca o relógio do celular. */
 import {
   recorteCobrir, limparInstagram, nomeArquivo, caminhoFoto, caminhoMini,
   qualidades, LIMITE_BYTES, esperaAntes, textoAntes,
-  umDeCadaVez, passarFila, carregarImagem, tempoLimite,
-} from "./foto-util.js?v=2026121201";
+  umDeCadaVez, passarFila, carregarImagem, tempoLimite, estadoMoldura,
+} from "./foto-util.js?v=2026121202";
 
 const B = window.COOLER_BANCO;
 const $ = (s) => document.querySelector(s);
@@ -24,6 +24,8 @@ const codigo = new URLSearchParams(location.search).get("f") || "";
 let festa = null;          // linha de camera_festa
 let moldura = null;        // Image carregada (null enquanto carrega ou se a festa não tem)
 let molduraPronta = Promise.resolve(null);
+let molduraLigada = true;  // o convidado pode desligar a moldura (vale até fechar a página)
+let cameraPronta = false;  // câmera ao vivo ligada e mostrando imagem
 let stream = null;
 let frente = true;
 let capturada = null;      // canvas da última foto (prévia)
@@ -67,8 +69,15 @@ async function iniciar() {
   }
   if (festa) preencherFesta();
   if (!festa || festa.situacao !== "aberta") return aviso(textoDaSituacao(festa));
-  // a foto guardada é sempre com a moldura: nada de tirar foto antes de ela carregar
-  if (festa.moldura) molduraPronta = carregarImagem(`../${festa.moldura}`).then((img) => (moldura = img));
+  // com a moldura ligada, nada de foto antes de ela carregar
+  if (festa.moldura) {
+    molduraPronta = carregarImagem(`../${festa.moldura}`).then((img) => {
+      moldura = img;
+      acertarDisparo();
+      return img;
+    });
+  }
+  mostrarEscolhaMoldura();
   mostrar("tela-abertura");
 }
 
@@ -93,14 +102,39 @@ async function ligarCamera() {
   if (!video.videoWidth) await new Promise((ok) => video.addEventListener("loadedmetadata", ok, { once: true }));
 }
 
-const faltaMoldura = () => Boolean(festa?.moldura) && !moldura;
+const agoraMoldura = () =>
+  estadoMoldura({ temMoldura: Boolean(festa?.moldura), ligada: molduraLigada, carregada: Boolean(moldura) });
+const faltaMoldura = () => agoraMoldura() === "esperar";
 
-async function esperarMoldura() {
-  if (!faltaMoldura()) return;
-  const aviso = $("#espera-moldura");
-  aviso.hidden = false;
-  await molduraPronta;
-  aviso.hidden = true;
+// Um lugar só acerta o disparador e o aviso da moldura: ao ligar a câmera, ao ligar ou
+// desligar a moldura e quando a moldura termina de carregar.
+function acertarDisparo() {
+  const esperando = faltaMoldura();
+  $("#espera-moldura").hidden = !esperando;
+  $("#disparar").disabled = !cameraPronta || esperando;
+}
+
+// para a câmera do celular: segue quando a moldura carrega ou quando o convidado a desliga
+const esperarMoldura = () => new Promise((ok) => {
+  const ver = () => (faltaMoldura() ? setTimeout(ver, 200) : ok());
+  ver();
+});
+
+const TEXTO_RESERVA = "Não deu para abrir a câmera aqui dentro. Tira a foto com a câmera do celular";
+
+function mostrarEscolhaMoldura() {
+  const b = $("#moldura-alterna");
+  b.hidden = !festa?.moldura;
+  b.setAttribute("aria-pressed", String(molduraLigada));
+  b.setAttribute("aria-label", molduraLigada ? "Tirar a moldura" : "Pôr a moldura");
+  $("#tela-camera .moldura").hidden = !molduraLigada;
+  $("#reserva p").textContent = molduraLigada ? `${TEXTO_RESERVA} que a moldura entra depois.` : `${TEXTO_RESERVA}.`;
+}
+
+function alternarMoldura() {
+  molduraLigada = !molduraLigada;
+  mostrarEscolhaMoldura();
+  acertarDisparo();
 }
 
 async function abrirCamera() {
@@ -108,24 +142,27 @@ async function abrirCamera() {
   $("#reserva").hidden = true;
   $("#disparar").hidden = false;
   $("#trocar").hidden = false;
-  $("#disparar").disabled = true;
+  cameraPronta = false;
+  acertarDisparo();
   try {
     await ligarCamera();
   } catch {
     return usarReserva();
   }
-  await esperarMoldura();
-  $("#disparar").disabled = false;
+  cameraPronta = true;
+  acertarDisparo();
 }
 
 function usarReserva() {
   pararCamera();
+  cameraPronta = false;
+  acertarDisparo();
   $("#reserva").hidden = false;
   $("#disparar").hidden = true;
   $("#trocar").hidden = true;
 }
 
-// Desenha a fonte (vídeo ou foto) em 1080x1920 e a moldura por cima, nunca espelhada.
+// Desenha a fonte (vídeo ou foto) em 1080x1920 e a moldura por cima (se ligada), nunca espelhada.
 function desenhar(fonte, larg, alt, espelhar) {
   const c = document.createElement("canvas");
   c.width = LARG;
@@ -136,7 +173,7 @@ function desenhar(fonte, larg, alt, espelhar) {
   if (espelhar) { g.translate(LARG, 0); g.scale(-1, 1); }
   g.drawImage(fonte, r.sx, r.sy, r.sw, r.sh, 0, 0, LARG, ALT);
   g.restore();
-  if (moldura) g.drawImage(moldura, 0, 0, LARG, ALT);
+  if (agoraMoldura() === "com") g.drawImage(moldura, 0, 0, LARG, ALT);
   return c;
 }
 
@@ -177,6 +214,7 @@ async function deArquivo(arquivo) {
 
 function irParaPrevia() {
   $("#previa").src = capturada.toDataURL("image/jpeg", 0.8);
+  $("#previa").alt = $("#pronta").alt = agoraMoldura() === "com" ? "Sua foto com a moldura" : "Sua foto";
   mostrar("tela-previa");
 }
 
@@ -344,6 +382,7 @@ function estadoEnvio(motivo, texto) {
 /* ---------- eventos ---------- */
 $("#abrir").addEventListener("click", abrirCamera);
 $("#disparar").addEventListener("click", disparar);
+$("#moldura-alterna").addEventListener("click", alternarMoldura);
 $("#trocar").addEventListener("click", async () => {
   frente = !frente;
   try {
