@@ -1,5 +1,8 @@
-# Consulta o banco da agenda uma vez por dia para o projeto gratuito do Supabase não pausar.
-# Precisa dos segredos SUPABASE_URL e SUPABASE_PUBLISHABLE_KEY (Settings → Secrets → Actions).
+# Uma vez por dia:
+#  - consulta o banco da agenda, para o projeto gratuito do Supabase não pausar;
+#  - apaga as fotos da câmera das festas vencidas (scripts/limpar-fotos.mjs).
+# Segredos (Settings → Secrets and variables → Actions): SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY
+# e, para a limpeza das fotos, SUPABASE_SECRET_KEY (a chave secreta; só aqui, nunca no site).
 name: Manter banco acordado
 on:
   schedule:
@@ -20,3 +23,31 @@ jobs:
             -H "apikey: $CHAVE" -H "Content-Type: application/json" \
             -d '{"p_site":"cooler"}' -o /dev/null
           echo "Banco respondeu."
+
+  limpar-fotos:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Confere os segredos
+        id: segredos
+        env:
+          URL: ${{ secrets.SUPABASE_URL }}
+          CHAVE: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: |
+          if [ -z "$URL" ] || [ -z "$CHAVE" ]; then
+            echo "::warning::SUPABASE_URL ou SUPABASE_SECRET_KEY não configurado; a limpeza das fotos foi pulada."
+            echo "pronto=nao" >> "$GITHUB_OUTPUT"
+          else
+            echo "pronto=sim" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.segredos.outputs.pronto == 'sim'
+        with:
+          persist-credentials: false
+      - name: Apaga as fotos vencidas
+        if: steps.segredos.outputs.pronto == 'sim'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: node scripts/limpar-fotos.mjs

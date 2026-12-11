@@ -11,6 +11,7 @@ nenhuma conta dela em outro serviço (Google, Instagram etc.).
 | `migrations/20261203010000_parceiros.sql` | parceiros + balde de logos no Storage |
 | `migrations/20261211000000_camera.sql` | câmera da festa: horários, código do QR, balde privado `fotos` e quem pode enviar |
 | `migrations/20261211010000_camera_painel.sql` | aba Fotos do painel: lista das festas com câmera, ligar e desligar a câmera |
+| `migrations/20261211020000_limpeza_fotos.sql` | limpeza automática: quais pastas de fotos já venceram (só a chave secreta chama) |
 | `seed.sql` | o site "cooler" + as festas que estavam em `js/dados.js` (pode rodar no projeto de verdade) |
 | `seed-local.sql` | conta de teste e pedidos de exemplo, **só para o banco local** |
 | `tests/agenda.sql` | 55 testes das regras (rodam numa transação desfeita) |
@@ -83,3 +84,16 @@ docker exec -i supabase_db_cooler psql -U postgres -v ON_ERROR_STOP=1 -f - < sup
 ```
 Em `localhost` o site usa o banco local sozinho. O painel local já tem uma conta de teste
 (e-mail e senha no começo de `seed-local.sql`). O código por e-mail chega no Mailpit: http://127.0.0.1:55324
+
+## Limpeza automática das fotos
+
+Todo dia o GitHub Actions (`.github/workflows/manter-banco.yml`) roda `scripts/limpar-fotos.mjs`,
+que apaga as fotos das festas que passaram de `sites.fotos_dias` (15 dias) e das festas apagadas.
+Precisa de dois segredos do repositório (Settings → Secrets and variables → Actions):
+
+- `SUPABASE_URL`: o endereço do projeto (`https://<projeto>.supabase.co`);
+- `SUPABASE_SECRET_KEY`: a chave **secreta** (Supabase → Project Settings → API Keys → Secret keys).
+  Essa chave só fica nos segredos do GitHub: nunca no site nem no código.
+
+Sem os segredos a limpeza é pulada (aparece um aviso no Actions) e nada quebra.
+Para testar na hora: Actions → "Manter banco acordado" → Run workflow.

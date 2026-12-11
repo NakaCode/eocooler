@@ -200,6 +200,42 @@ select pg_temp.ok((select camera_abre is null and camera_fecha is null and camer
                      from public.painel_fotos('cooler') where festa_id::text = pg_temp.id('Com hora')),
                   'desligar mantém o código e a festa segue na lista');
 
+
+-- ===================================================================
+-- limpeza automática (20261211020000_limpeza_fotos.sql)
+select pg_temp.como_admin();
+create function pg_temp.como_servico() returns void language plpgsql as $$
+begin
+  perform set_config('role', 'service_role', true);
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+end $$;
+grant execute on all functions in schema pg_temp to service_role;
+grant all on t to service_role;
+insert into public.festas (site_id, dia, titulo) values
+  ('cooler', pg_temp.hoje() - 16, 'Velha'),
+  ('cooler', pg_temp.hoje() - 14, 'Recente');
+insert into t select titulo, id::text from public.festas where titulo in ('Velha', 'Recente');
+insert into storage.objects (bucket_id, name) values
+  ('fotos', format('cooler/%s/1765500000003-cccccc.jpg', pg_temp.id('Velha'))),
+  ('fotos', format('cooler/%s/mini/1765500000003-cccccc.jpg', pg_temp.id('Velha'))),
+  ('fotos', format('cooler/%s/1765500000004-dddddd.jpg', pg_temp.id('Recente'))),
+  ('fotos', 'cooler/11111111-2222-4333-8444-555555555555/1765500000005-eeeeee.jpg');
+
+select pg_temp.como_visitante();
+select pg_temp.ok(pg_temp.erro_de('select * from public.fotos_vencidas()') like '%permission denied%', 'anon não chama fotos_vencidas');
+select pg_temp.como('00000000-0000-0000-0000-00000000d0a1');
+select pg_temp.ok(pg_temp.erro_de('select * from public.fotos_vencidas()') like '%permission denied%', 'authenticated não chama fotos_vencidas');
+select pg_temp.como_servico();
+select pg_temp.ok((select count(*) from public.fotos_vencidas() where pasta = 'cooler/' || pg_temp.id('Velha')) = 1,
+                  'festa de 16 dias atrás vence (uma vez, com as miniaturas)');
+select pg_temp.ok(not exists (select 1 from public.fotos_vencidas() where pasta = 'cooler/' || pg_temp.id('Recente')), 'festa de 14 dias atrás não vence');
+select pg_temp.ok(exists (select 1 from public.fotos_vencidas() where pasta = 'cooler/11111111-2222-4333-8444-555555555555'), 'pasta de festa apagada vence');
+select pg_temp.ok(not exists (select 1 from public.fotos_vencidas() where pasta = 'cooler/' || pg_temp.id('testerapaz')), 'festa futura não vence');
+select pg_temp.como_admin();
+update public.sites set fotos_dias = 20 where id = 'cooler';
+select pg_temp.como_servico();
+select pg_temp.ok(not exists (select 1 from public.fotos_vencidas() where pasta = 'cooler/' || pg_temp.id('Velha')), 'fotos_dias do site manda no prazo');
+
 \echo
 \echo TODOS OS TESTES PASSARAM
 rollback;
