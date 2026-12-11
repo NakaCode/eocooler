@@ -58,7 +58,7 @@ privado `fotos` (só a dona vê). Para ligar a câmera de uma festa, no SQL Edit
 ```sql
 update public.festas
    set camera_codigo = coalesce(camera_codigo, interno.novo_codigo()),
-       moldura       = 'assets/molduras/<arquivo>.png',
+       moldura       = 'assets/molduras/<arquivo>.webp',
        camera_abre   = '2026-12-12 21:00-03',
        camera_fecha  = '2026-12-13 14:00-03'
  where site_id = 'cooler' and dia = '2026-12-12'

@@ -24,8 +24,8 @@ alter table public.festas
   add column camera_fecha  timestamptz,
   -- vai no QR; mesmo alfabeto de interno.novo_codigo() (sem 0/o, 1/l/i)
   add column camera_codigo text unique check (camera_codigo ~ '^[a-hjkmnp-z2-9]{10}$'),
-  -- arquivo da moldura dentro do site (PNG 1080x1920 com o miolo transparente)
-  add column moldura       text check (moldura ~ '^assets/molduras/[a-z0-9-]+\.png$'),
+  -- arquivo da moldura dentro do site (PNG ou WebP 1080x1920 com o miolo transparente)
+  add column moldura       text check (moldura ~ '^assets/molduras/[a-z0-9-]+\.(png|webp)$'),
   add constraint festas_camera_horario check (
     (camera_abre is null) = (camera_fecha is null) and (camera_fecha is null or camera_fecha > camera_abre));
 

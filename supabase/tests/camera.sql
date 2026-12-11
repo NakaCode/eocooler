@@ -83,6 +83,10 @@ select pg_temp.ok(pg_temp.erro_de($$update public.festas set camera_codigo = 'te
                   'código com letra confundível (l, o, i) é recusado');
 select pg_temp.ok(pg_temp.erro_de($$update public.festas set moldura = 'https://x.com/a.png' where camera_codigo = 'testecam23'$$) is not null,
                   'moldura fora de assets/molduras é recusada');
+select pg_temp.ok(pg_temp.erro_de($$update public.festas set moldura = 'assets/molduras/colonia-de-ferias.webp' where camera_codigo = 'testeantes'$$) is null,
+                  'moldura em webp é aceita');
+select pg_temp.ok(pg_temp.erro_de($$update public.festas set moldura = 'assets/molduras/a.gif' where camera_codigo = 'testeantes'$$) is not null,
+                  'moldura em outro formato é recusada');
 select pg_temp.ok((select fotos_teto = 1000 and fotos_dias = 15 from public.sites where id = 'outro-site'),
                   'site novo nasce com teto 1000 e 15 dias');
 select pg_temp.ok((select not public and file_size_limit = 1048576 and allowed_mime_types = array['image/jpeg']
