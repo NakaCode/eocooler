@@ -113,3 +113,10 @@ export function tempoLimite(ms) {
   setTimeout(() => c.abort(), ms);
   return c.signal;
 }
+
+// Moldura opcional: o convidado pode desligar a moldura. "com" = desenha por cima,
+// "esperar" = ligada mas ainda carregando (não sai foto), "sem" = foto sem moldura.
+export function estadoMoldura({ temMoldura, ligada, carregada }) {
+  if (!temMoldura || !ligada) return "sem";
+  return carregada ? "com" : "esperar";
+}

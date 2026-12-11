@@ -5,6 +5,7 @@ import {
   recorteCobrir, limparInstagram, nomeArquivo, caminhoFoto, caminhoMini,
   qualidades, LIMITE_BYTES, esperaAntes, deveTentarDeNovo, textoAntes,
 } from "../js/foto-util.js";
+import { estadoMoldura } from "../js/foto-util.js";
 
 // a mesma regra de public.foto_permitida (supabase/migrations/20261211000000_camera.sql)
 const NOME_NO_BANCO = /^([a-z0-9-]+)\/([0-9a-f-]{36})\/(mini\/)?[0-9]{13}-[a-z0-9]{6}(--[a-z0-9._]{1,30})?\.jpg$/;
@@ -196,4 +197,17 @@ test("tempoLimite funciona sem AbortSignal.timeout (iPhone com iOS 15)", async (
   } finally {
     AbortSignal.timeout = original;
   }
+});
+
+test("moldura opcional: festa sem moldura → sem", () => {
+  assert.equal(estadoMoldura({ temMoldura: false, ligada: true, carregada: false }), "sem");
+});
+test("moldura opcional: desligada pelo convidado → sem, mesmo carregando", () => {
+  assert.equal(estadoMoldura({ temMoldura: true, ligada: false, carregada: false }), "sem");
+});
+test("moldura opcional: ligada e carregada → com", () => {
+  assert.equal(estadoMoldura({ temMoldura: true, ligada: true, carregada: true }), "com");
+});
+test("moldura opcional: ligada e ainda carregando → esperar", () => {
+  assert.equal(estadoMoldura({ temMoldura: true, ligada: true, carregada: false }), "esperar");
 });
