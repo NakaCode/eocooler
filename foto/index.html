@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-sem-previa>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Câmera da festa — É o Cooler</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0a0c16">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232a3bff'/%3E%3Crect x='9' y='9' width='14' height='14' rx='3' fill='%23d4ff3a'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,200..800&family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../css/foto.css?v=2026121101">
+  <script src="../js/banco.js?v=2026120323"></script>
+  <script type="module" src="../js/foto.js?v=2026121101"></script>
+</head>
+<body>
+  <!-- carregando -->
+  <section class="tela tela-texto" id="tela-carregando">
+    <img class="logo" src="../assets/logo.png" alt="É o Cooler" width="832" height="485">
+    <p class="suave">Carregando…</p>
+  </section>
+
+  <!-- sem câmera: antes de abrir, fechada, lotada, QR errado -->
+  <section class="tela tela-texto" id="tela-aviso" hidden>
+    <img class="logo" src="../assets/logo.png" alt="É o Cooler" width="832" height="485">
+    <p class="rotulo" data-festa-selo></p>
+    <h1 class="titulo" data-festa-titulo></h1>
+    <p class="aviso-grande" id="aviso-texto"></p>
+  </section>
+
+  <!-- abertura: festa, moldura e o aviso de uso de imagem -->
+  <section class="tela tela-texto" id="tela-abertura" hidden>
+    <p class="rotulo" data-festa-selo></p>
+    <h1 class="titulo" data-festa-titulo></h1>
+    <div class="amostra"><img class="moldura" alt="" data-moldura></div>
+    <p class="consentimento">As fotos que você enviar vão para o É o Cooler e podem aparecer nas nossas redes. Só a organização vê o que chega.</p>
+    <button class="acao acao-cheia" type="button" id="abrir">Abrir câmera</button>
+  </section>
+
+  <!-- câmera ao vivo com a moldura por cima -->
+  <section class="tela tela-camera" id="tela-camera" hidden>
+    <div class="visor">
+      <video id="video" playsinline muted autoplay></video>
+      <img class="moldura" alt="" data-moldura>
+      <div class="reserva" id="reserva" hidden>
+        <p>Não deu para abrir a câmera aqui dentro. Tira a foto com a câmera do celular que a moldura entra depois.</p>
+        <label class="acao acao-cheia">Tirar foto<input type="file" accept="image/*" capture="user" id="arquivo" hidden></label>
+      </div>
+      <div class="flash" id="flash"></div>
+    </div>
+    <div class="controles">
+      <span class="vazio"></span>
+      <button class="disparador" type="button" id="disparar" aria-label="Tirar foto"></button>
+      <button class="redondo" type="button" id="trocar" aria-label="Trocar câmera">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><path d="M9.5 12.5a3 3 0 0 1 5-1.5l1 1m0-2.5V12h-2.5M14.5 14.5a3 3 0 0 1-5 1.5l-1-1m0 2.5V15H11"/></svg>
+      </button>
+    </div>
+  </section>
+
+  <!-- prévia: refazer ou usar -->
+  <section class="tela tela-camera" id="tela-previa" hidden>
+    <div class="visor"><img id="previa" alt="Sua foto com a moldura"></div>
+    <div class="controles controles-coluna">
+      <label class="campo-insta"><span>Seu @ no Instagram</span><input id="insta" type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="@ (opcional)"></label>
+      <div class="par">
+        <button class="acao acao-linha" type="button" id="refazer">Refazer</button>
+        <button class="acao" type="button" id="usar">Usar essa</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- pronta: salvar/postar enquanto envia -->
+  <section class="tela tela-camera" id="tela-pronta" hidden>
+    <div class="visor"><img id="pronta" alt="Sua foto com a moldura"></div>
+    <div class="controles controles-coluna">
+      <p class="estado-envio" id="estado-envio" aria-live="polite"></p>
+      <div class="par">
+        <button class="acao acao-linha" type="button" id="outra">Tirar outra</button>
+        <button class="acao" type="button" id="postar">Salvar / Postar</button>
+      </div>
+    </div>
+  </section>
+</body>
+</html>
