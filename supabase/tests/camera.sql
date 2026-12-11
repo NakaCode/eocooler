@@ -236,6 +236,45 @@ update public.sites set fotos_dias = 20 where id = 'cooler';
 select pg_temp.como_servico();
 select pg_temp.ok(not exists (select 1 from public.fotos_vencidas() where pasta = 'cooler/' || pg_temp.id('Velha')), 'fotos_dias do site manda no prazo');
 
+
+-- ===================================================================
+-- ajustes da revisão (20261212000000_camera_ajustes.sql)
+select pg_temp.como_admin();
+update public.sites set fotos_teto = 10 where id = 'cooler';
+insert into public.festas (site_id, dia, titulo, camera_codigo, camera_abre, camera_fecha)
+values ('cooler', pg_temp.hoje() + 160, 'Ajustes', 'testeajus2', now() - interval '1 hour', now() + interval '1 hour');
+insert into t select camera_codigo, id::text from public.festas where camera_codigo = 'testeajus2';
+
+-- miniatura só da foto que já chegou
+select pg_temp.como_visitante();
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testeajus2', 'mini/1765500000010-aaaaaa.jpg')) is not null, 'miniatura sem a foto é recusada');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testeajus2', '1765500000010-aaaaaa.jpg')) is null
+                  and pg_temp.envia(pg_temp.foto('testeajus2', 'mini/1765500000010-aaaaaa.jpg')) is null,
+                  'miniatura da foto que chegou é aceita');
+
+-- orçamento de espaço por festa (sites.fotos_mb)
+select pg_temp.como_admin();
+insert into storage.objects (bucket_id, name) values ('fotos', pg_temp.foto('testeajus2', '1765500000011-bbbbbb.jpg'));
+update public.sites set fotos_mb = 10 where id = 'cooler';
+insert into storage.objects (bucket_id, name, metadata)
+values ('fotos', pg_temp.foto('testeajus2', '1765500000012-cccccc.jpg'), jsonb_build_object('size', 9 * 1048576));
+select pg_temp.como_visitante();
+select pg_temp.ok((select situacao from public.camera_festa('testeajus2')) = 'aberta', 'abaixo do orçamento segue aberta');
+select pg_temp.como_admin();
+update storage.objects set metadata = jsonb_build_object('size', 10 * 1048576) where name = pg_temp.foto('testeajus2', '1765500000012-cccccc.jpg');
+select pg_temp.como_visitante();
+select pg_temp.ok((select situacao from public.camera_festa('testeajus2')) = 'lotada', 'orçamento de espaço cheio lota a câmera');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testeajus2', '1765500000013-dddddd.jpg')) is not null, 'foto recusada com o orçamento cheio');
+select pg_temp.ok(pg_temp.envia(pg_temp.foto('testeajus2', 'mini/1765500000011-bbbbbb.jpg')) is not null, 'miniatura também respeita o orçamento');
+
+-- festa com fotos não some (as fotos iriam junto sem a dona saber)
+select pg_temp.como('00000000-0000-0000-0000-00000000d0a1');
+select pg_temp.ok(pg_temp.erro_de(format($$delete from public.festas where id = %L$$, pg_temp.id('testeajus2'))) = 'festa_com_fotos',
+                  'festa com fotos não pode ser apagada');
+select pg_temp.guarda('apagar-sem-hora', coalesce(pg_temp.erro_de(format($$delete from public.festas where id = %L$$, pg_temp.id('Sem hora'))), 'ok'));
+select pg_temp.ok(pg_temp.valor('apagar-sem-hora') = 'ok' and not exists (select 1 from public.festas where id::text = pg_temp.id('Sem hora')),
+                  'festa sem fotos pode ser apagada');
+
 \echo
 \echo TODOS OS TESTES PASSARAM
 rollback;

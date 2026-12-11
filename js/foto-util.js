@@ -45,3 +45,71 @@ export function textoAntes(abreISO, fuso = "America/Sao_Paulo") {
   const hora = `${Number(p.hour)}h${p.minute === "00" ? "" : p.minute}`;
   return `A câmera abre às ${hora} de ${p.day}/${p.month}`;
 }
+
+// Roda `fn` uma vez de cada vez. Quem chama durante uma passada não se perde:
+// a passada roda de novo no fim (várias chamadas viram uma só).
+export function umDeCadaVez(fn) {
+  let rodando = null;
+  let deNovo = false;
+  return function rodar() {
+    if (rodando) { deNovo = true; return rodando; }
+    rodando = (async () => {
+      try {
+        do { deNovo = false; await fn(); } while (deNovo);
+      } finally {
+        rodando = null;
+      }
+    })();
+    return rodando;
+  };
+}
+
+// Uma passada pela fila de envio. A foto vai antes da miniatura (o banco só aceita a
+// miniatura de uma foto que já chegou). Recusa do banco (4xx) tira o item e segue para o
+// próximo; falta de rede para a passada e devolve { status } para tentar mais tarde.
+// Devolve null quando a fila inteira foi resolvida.
+export async function passarFila(itens, { subir, guardar, tirar, aoEnviar = () => {}, aoRecusar = () => {} }) {
+  for (const item of itens) {
+    if (!item.fotoOk) {
+      const r = await subir(item.caminho, item.blob);
+      if (!r.ok) {
+        if (deveTentarDeNovo(r.status)) return { status: r.status };
+        await tirar(item.caminho);
+        await aoRecusar(item, r.status);
+        continue;
+      }
+      item.fotoOk = true;
+      await guardar(item);
+      await aoEnviar(item);
+    }
+    const m = await subir(item.caminhoMini, item.mini);
+    if (!m.ok && deveTentarDeNovo(m.status)) return { status: m.status };
+    await tirar(item.caminho); // miniatura recusada não segura a foto, que já chegou
+  }
+  return null;
+}
+
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+
+// Carrega uma imagem e só devolve quando ela carregou de verdade (com tamanho).
+// Se falhar, tenta de novo (1 s, 2 s, 4 s… até 10 s entre tentativas), sem desistir.
+export async function carregarImagem(src, { criar = () => new Image(), espera = esperar } = {}) {
+  for (let t = 0; ; t++) {
+    const img = criar();
+    const ok = await new Promise((fim) => {
+      img.onload = () => fim(img.naturalWidth > 0);
+      img.onerror = () => fim(false);
+      img.src = src;
+    });
+    if (ok) return img;
+    await espera(Math.min(1000 * 2 ** t, 10000));
+  }
+}
+
+// AbortSignal.timeout só existe a partir do Safari 16; no iOS 15 faz na mão.
+export function tempoLimite(ms) {
+  if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms);
+  const c = new AbortController();
+  setTimeout(() => c.abort(), ms);
+  return c.signal;
+}

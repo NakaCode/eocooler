@@ -264,6 +264,7 @@ async function verFesta(ctx, f) {
       if (toque && prontas) {
         try {
           await navigator.share({ files: prontas });
+          prontas = null; // solta a memória: 50 lotes guardados derrubam a aba no iPhone
           b.textContent = `${rotulo} ✓`;
         } catch (e) {
           if (e?.name !== "AbortError") avisar("O celular não abriu o menu de salvar. Tente de novo.", "erro");

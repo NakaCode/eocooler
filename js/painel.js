@@ -2,7 +2,7 @@
    marca datas e cadastra as festas da casa. Tudo passa pelas regras do banco
    (supabase/migrations): o painel só mostra e pede; quem decide é o banco. */
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { verFotos } from "./painel-fotos.js?v=2026121101";
+import { verFotos } from "./painel-fotos.js?v=2026121201";
 
 const B = window.COOLER_BANCO;
 const D = window.COOLER;
@@ -76,6 +76,7 @@ const ERROS = {
   fora_da_vez: "Esse pedido ainda está na fila: só dá para responder o pedido da vez.",
   data_ocupada: "Esse dia já está fechado (tem festa ou contratação confirmada).",
   sem_permissao: "Sua conta não tem acesso a esta agenda.",
+  festa_com_fotos: "Essa festa tem fotos da câmera. Baixe e apague as fotos na aba Fotos antes de apagar a festa.",
   pedido_inexistente: "Pedido não encontrado. Confere o link.",
   23505: "Já tem uma festa cadastrada nesse dia.",
   23514: "Algum campo ficou fora do formato. Confere o link do post e os textos.",

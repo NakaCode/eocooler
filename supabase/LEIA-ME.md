@@ -12,6 +12,7 @@ nenhuma conta dela em outro serviço (Google, Instagram etc.).
 | `migrations/20261211000000_camera.sql` | câmera da festa: horários, código do QR, balde privado `fotos` e quem pode enviar |
 | `migrations/20261211010000_camera_painel.sql` | aba Fotos do painel: lista das festas com câmera, ligar e desligar a câmera |
 | `migrations/20261211020000_limpeza_fotos.sql` | limpeza automática: quais pastas de fotos já venceram (só a chave secreta chama) |
+| `migrations/20261212000000_camera_ajustes.sql` | ajustes da câmera: miniatura só da foto que chegou, orçamento de espaço por festa (`sites.fotos_mb`, 400 MB) e festa com fotos não pode ser apagada |
 | `seed.sql` | o site "cooler" + as festas que estavam em `js/dados.js` (pode rodar no projeto de verdade) |
 | `seed-local.sql` | conta de teste e pedidos de exemplo, **só para o banco local** |
 | `tests/agenda.sql` | 55 testes das regras (rodam numa transação desfeita) |

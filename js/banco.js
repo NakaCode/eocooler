@@ -37,6 +37,14 @@
     }
   }
 
+  // AbortSignal.timeout só existe a partir do Safari 16 (iOS 15 ainda está por aí)
+  const tempoLimite = (ms) => {
+    if (typeof AbortSignal.timeout === "function") return AbortSignal.timeout(ms);
+    const c = new AbortController();
+    setTimeout(() => c.abort(), ms);
+    return c.signal;
+  };
+
   async function rpc(nome, args, ms = 8000) {
     if (!ligado) throw new ErroBanco("desligado");
     const headers = { "Content-Type": "application/json", apikey: cfg.chave };
@@ -45,7 +53,7 @@
     let r;
     try {
       r = await fetch(`${cfg.url}/rest/v1/rpc/${nome}`, {
-        method: "POST", headers, body: JSON.stringify(args || {}), signal: AbortSignal.timeout(ms),
+        method: "POST", headers, body: JSON.stringify(args || {}), signal: tempoLimite(ms),
       });
     } catch {
       throw new ErroBanco("rede");

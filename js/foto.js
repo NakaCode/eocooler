@@ -4,8 +4,9 @@
    está aberta é o banco (camera_festa), nunca o relógio do celular. */
 import {
   recorteCobrir, limparInstagram, nomeArquivo, caminhoFoto, caminhoMini,
-  qualidades, LIMITE_BYTES, esperaAntes, deveTentarDeNovo, textoAntes,
-} from "./foto-util.js";
+  qualidades, LIMITE_BYTES, esperaAntes, textoAntes,
+  umDeCadaVez, passarFila, carregarImagem, tempoLimite,
+} from "./foto-util.js?v=2026121201";
 
 const B = window.COOLER_BANCO;
 const $ = (s) => document.querySelector(s);
@@ -21,7 +22,8 @@ const TEXTOS = {
 
 const codigo = new URLSearchParams(location.search).get("f") || "";
 let festa = null;          // linha de camera_festa
-let moldura = null;        // Image carregada (ou null se a festa não tem)
+let moldura = null;        // Image carregada (null enquanto carrega ou se a festa não tem)
+let molduraPronta = Promise.resolve(null);
 let stream = null;
 let frente = true;
 let capturada = null;      // canvas da última foto (prévia)
@@ -65,11 +67,8 @@ async function iniciar() {
   }
   if (festa) preencherFesta();
   if (!festa || festa.situacao !== "aberta") return aviso(textoDaSituacao(festa));
-  if (festa.moldura) {
-    moldura = new Image();
-    moldura.src = `../${festa.moldura}`;
-    moldura.decode().catch(() => (moldura = null));
-  }
+  // a foto guardada é sempre com a moldura: nada de tirar foto antes de ela carregar
+  if (festa.moldura) molduraPronta = carregarImagem(`../${festa.moldura}`).then((img) => (moldura = img));
   mostrar("tela-abertura");
 }
 
@@ -94,16 +93,29 @@ async function ligarCamera() {
   if (!video.videoWidth) await new Promise((ok) => video.addEventListener("loadedmetadata", ok, { once: true }));
 }
 
+const faltaMoldura = () => Boolean(festa?.moldura) && !moldura;
+
+async function esperarMoldura() {
+  if (!faltaMoldura()) return;
+  const aviso = $("#espera-moldura");
+  aviso.hidden = false;
+  await molduraPronta;
+  aviso.hidden = true;
+}
+
 async function abrirCamera() {
   mostrar("tela-camera");
   $("#reserva").hidden = true;
+  $("#disparar").hidden = false;
+  $("#trocar").hidden = false;
   $("#disparar").disabled = true;
   try {
     await ligarCamera();
-    $("#disparar").disabled = false;
   } catch {
-    usarReserva();
+    return usarReserva();
   }
+  await esperarMoldura();
+  $("#disparar").disabled = false;
 }
 
 function usarReserva() {
@@ -131,7 +143,7 @@ function desenhar(fonte, larg, alt, espelhar) {
 const espera = (ms) => new Promise((ok) => setTimeout(ok, ms));
 
 async function disparar() {
-  if (!video.videoWidth) return;
+  if (!video.videoWidth || faltaMoldura()) return;
   const botao = $("#disparar");
   botao.disabled = true;
   const flash = $("#flash");
@@ -144,11 +156,16 @@ async function disparar() {
 
 async function deArquivo(arquivo) {
   // <img> já respeita a rotação gravada pelo celular (EXIF)
+  await esperarMoldura();
   const url = URL.createObjectURL(arquivo);
   try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
+    // onload em vez de decode(): decode() pode ficar parado sem nunca responder
+    const img = await new Promise((ok, erro) => {
+      const i = new Image();
+      i.onload = () => (i.naturalWidth ? ok(i) : erro(new Error("sem tamanho")));
+      i.onerror = erro;
+      i.src = url;
+    });
     capturada = desenhar(img, img.naturalWidth, img.naturalHeight, false);
     irParaPrevia();
   } catch {
@@ -203,7 +220,7 @@ async function usar() {
     $("#pronta").src = URL.createObjectURL(blob);
     mostrar("tela-pronta");
     estadoEnvio();
-    await fila.guardar({ caminho: ultima.caminho, blob, caminhoMini: caminhoMini(festa.site_id, festa.festa_id, nome), mini, miniOk: false });
+    await fila.guardar({ caminho: ultima.caminho, blob, caminhoMini: caminhoMini(festa.site_id, festa.festa_id, nome), mini, fotoOk: false });
     processarFila();
   } finally {
     botao.disabled = false;
@@ -271,7 +288,7 @@ async function subir(caminho, blob) {
   if (B.chave.startsWith("eyJ")) headers.Authorization = `Bearer ${B.chave}`;
   try {
     const r = await fetch(`${B.url}/storage/v1/object/fotos/${caminho}`, {
-      method: "POST", headers, body: blob, signal: AbortSignal.timeout(60000),
+      method: "POST", headers, body: blob, signal: tempoLimite(60000),
     });
     if (r.ok) return { ok: true };
     const corpo = await r.text().catch(() => "");
@@ -283,42 +300,27 @@ async function subir(caminho, blob) {
   }
 }
 
-let enviando = false;
 let tentativa = 0;
 let proxima = 0;
 
-async function processarFila() {
-  if (enviando) return;
-  enviando = true;
+// Uma passada de cada vez; foto tirada durante um envio entra na passada seguinte.
+const processarFila = umDeCadaVez(async () => {
   clearTimeout(proxima);
-  try {
-    for (const item of await fila.todos()) {
-      if (!item.miniOk) {
-        const r = await subir(item.caminhoMini, item.mini);
-        if (!r.ok) return falhou(r.status, item);
-        item.miniOk = true;
-        await fila.guardar(item);
-      }
-      const r = await subir(item.caminho, item.blob);
-      if (!r.ok) return falhou(r.status, item);
-      await fila.tirar(item.caminho);
-      enviadas.add(item.caminho);
-      tentativa = 0;
-      estadoEnvio();
-    }
-  } finally {
-    enviando = false;
-  }
-}
-
-async function falhou(status, item) {
-  if (deveTentarDeNovo(status)) {
+  const parou = await passarFila(await fila.todos(), {
+    subir,
+    guardar: fila.guardar,
+    tirar: fila.tirar,
+    aoEnviar: (item) => { enviadas.add(item.caminho); tentativa = 0; estadoEnvio(); },
+    aoRecusar: recusou,
+  });
+  if (parou) {
     proxima = setTimeout(processarFila, esperaAntes(tentativa++));
-    estadoEnvio(status == null ? "sem-rede" : "tentando");
-    return;
+    estadoEnvio(parou.status == null ? "sem-rede" : "tentando");
   }
-  // o banco recusou (câmera fechou, lotou…): não adianta insistir
-  await fila.tirar(item.caminho);
+});
+
+// o banco recusou (câmera fechou, lotou…): não adianta insistir
+async function recusou(item) {
   recusadas.add(item.caminho);
   let texto = "A foto não foi enviada.";
   try {
@@ -326,7 +328,7 @@ async function falhou(status, item) {
     const s = textoDaSituacao(f);
     if (s) texto = `A foto não foi enviada. ${s}`;
   } catch {}
-  estadoEnvio("recusada", texto);
+  if (ultima?.caminho === item.caminho) estadoEnvio("recusada", texto);
 }
 
 function estadoEnvio(motivo, texto) {

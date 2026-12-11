@@ -77,3 +77,123 @@ test("texto de antes de abrir, no fuso de Brasília", () => {
   assert.equal(textoAntes("2026-12-13T00:00:00Z"), "A câmera abre às 21h de 12/12");
   assert.equal(textoAntes("2026-12-13T00:30:00Z"), "A câmera abre às 21h30 de 12/12");
 });
+
+/* ---------- correções da revisão final ---------- */
+import { umDeCadaVez, passarFila, carregarImagem, tempoLimite } from "../js/foto-util.js";
+
+const adiado = () => { let ok; const p = new Promise((r) => (ok = r)); return { p, ok }; };
+
+test("fila: chamada durante uma passada roda de novo no fim, nunca duas ao mesmo tempo", async () => {
+  let vezes = 0, juntas = 0, maximo = 0;
+  const portas = [adiado(), adiado()];
+  const rodar = umDeCadaVez(async () => {
+    juntas++; maximo = Math.max(maximo, juntas);
+    await portas[vezes++].p;
+    juntas--;
+  });
+  const primeira = rodar();
+  rodar(); rodar(); // chegam enquanto a primeira está subindo
+  portas[0].ok();
+  await new Promise((r) => setTimeout(r, 0));
+  portas[1].ok();
+  await primeira;
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(vezes, 2, "as duas chamadas extras viram uma passada só");
+  assert.equal(maximo, 1);
+});
+
+const itemDe = (n) => ({ caminho: `s/f/${n}.jpg`, blob: `foto${n}`, caminhoMini: `s/f/mini/${n}.jpg`, mini: `mini${n}` });
+const registro = (respostas) => {
+  const subidas = [], tiradas = [], enviadas = [], recusadas = [];
+  return {
+    subidas, tiradas, enviadas, recusadas,
+    subir: async (caminho) => { subidas.push(caminho); return respostas[caminho] ?? { ok: true }; },
+    guardar: async () => {},
+    tirar: async (c) => tiradas.push(c),
+    aoEnviar: (i) => enviadas.push(i.caminho),
+    aoRecusar: (i, s) => recusadas.push([i.caminho, s]),
+  };
+};
+
+test("fila: envia a foto antes da miniatura (o banco só aceita miniatura de foto que chegou)", async () => {
+  const r = registro({});
+  const fim = await passarFila([itemDe(1)], r);
+  assert.equal(fim, null);
+  assert.deepEqual(r.subidas, ["s/f/1.jpg", "s/f/mini/1.jpg"]);
+  assert.deepEqual(r.enviadas, ["s/f/1.jpg"]);
+  assert.deepEqual(r.tiradas, ["s/f/1.jpg"]);
+});
+
+test("fila: foto recusada sai da fila e não trava as outras", async () => {
+  const r = registro({ "s/f/1.jpg": { ok: false, status: 400 } });
+  const fim = await passarFila([itemDe(1), itemDe(2)], r);
+  assert.equal(fim, null);
+  assert.deepEqual(r.recusadas, [["s/f/1.jpg", 400]]);
+  assert.deepEqual(r.enviadas, ["s/f/2.jpg"]);
+  assert.deepEqual(r.tiradas, ["s/f/1.jpg", "s/f/2.jpg"]);
+});
+
+test("fila: sem rede para a passada e devolve o status; a foto que já chegou não sobe de novo", async () => {
+  const r = registro({ "s/f/mini/1.jpg": { ok: false, status: null } });
+  const item = itemDe(1);
+  const fim = await passarFila([item, itemDe(2)], r);
+  assert.deepEqual(fim, { status: null });
+  assert.equal(item.fotoOk, true);
+  assert.deepEqual(r.enviadas, ["s/f/1.jpg"]);
+  assert.deepEqual(r.tiradas, []);
+  const r2 = registro({});
+  await passarFila([item], r2);
+  assert.deepEqual(r2.subidas, ["s/f/mini/1.jpg"]);
+});
+
+test("fila: miniatura recusada não segura a foto que já chegou", async () => {
+  const r = registro({ "s/f/mini/1.jpg": { ok: false, status: 400 } });
+  assert.equal(await passarFila([itemDe(1)], r), null);
+  assert.deepEqual(r.tiradas, ["s/f/1.jpg"]);
+  assert.deepEqual(r.recusadas, []);
+});
+
+// imagem de mentira: cada tentativa segue o roteiro (true = carrega, false = erro, 0 = carrega sem tamanho)
+const imagens = (roteiro) => {
+  let n = 0;
+  return {
+    tentativas: () => n,
+    criar: () => {
+      const passo = roteiro[n++];
+      const img = { naturalWidth: 0 };
+      Object.defineProperty(img, "src", { set() { setTimeout(() => { if (passo === false) img.onerror(); else { img.naturalWidth = passo ? 1080 : 0; img.onload(); } }, 1); } });
+      return img;
+    },
+  };
+};
+
+test("moldura: só fica pronta depois de carregar de verdade", async () => {
+  const f = imagens([true]);
+  let pronta = false;
+  const p = carregarImagem("m.webp", { criar: f.criar, espera: async () => {} }).then((i) => { pronta = true; return i; });
+  assert.equal(pronta, false);
+  const img = await p;
+  assert.equal(img.naturalWidth, 1080);
+});
+
+test("moldura: tenta de novo quando falha ou vem sem tamanho", async () => {
+  const f = imagens([false, 0, true]);
+  const esperas = [];
+  const img = await carregarImagem("m.webp", { criar: f.criar, espera: async (ms) => esperas.push(ms) });
+  assert.equal(img.naturalWidth, 1080);
+  assert.equal(f.tentativas(), 3);
+  assert.deepEqual(esperas, [1000, 2000]);
+});
+
+test("tempoLimite funciona sem AbortSignal.timeout (iPhone com iOS 15)", async () => {
+  const original = AbortSignal.timeout;
+  try {
+    AbortSignal.timeout = undefined;
+    const s = tempoLimite(20);
+    assert.equal(s.aborted, false);
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(s.aborted, true);
+  } finally {
+    AbortSignal.timeout = original;
+  }
+});
